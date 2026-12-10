@@ -11,6 +11,7 @@ import {
 type SuggestionCheckEvent = {
   checkedAt: string;
   surfaced: boolean;
+  error?: string | null;
 };
 
 export function useLiveSessionSubscriptions() {
@@ -75,7 +76,7 @@ export function useLiveSessionSubscriptions() {
       }),
 
       listen<SuggestionCheckEvent>("suggestion-check-finished", (event) => {
-        liveSessionStore.setSuggestionCheck(event.payload.checkedAt, event.payload.surfaced);
+        liveSessionStore.setSuggestionCheck(event.payload.checkedAt, event.payload.surfaced, event.payload.error);
       }),
 
       listen<InterviewQuestionPayload>("interview-question", (event) => {

@@ -6,17 +6,18 @@ import { TranscriptWorkspace } from "./TranscriptWorkspace";
 interface InterviewWorkspaceProps {
   currentSessionId?: string;
   isRecording: boolean;
+  consultant: boolean;
 }
 
 /** Interview mode main pane: answers take the primary (left) column, live transcript sits on the right. */
-export function InterviewWorkspace({ currentSessionId, isRecording }: InterviewWorkspaceProps) {
+export function InterviewWorkspace({ currentSessionId, isRecording, consultant }: InterviewWorkspaceProps) {
   const interviewAnswers = useLiveSessionStore((state) => state.interviewAnswers);
   const interviewStatus = useLiveSessionStore((state) => state.interviewStatus);
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
       <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <InterviewView answers={interviewAnswers} status={interviewStatus} isRecording={isRecording} />
+        <InterviewView answers={interviewAnswers} status={interviewStatus} isRecording={isRecording} consultant={consultant} />
       </div>
       <div
         style={{

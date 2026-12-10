@@ -148,6 +148,7 @@ fn shared_client() -> Client {
         .get_or_init(|| {
             Client::builder()
                 .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(180))
                 .pool_idle_timeout(Duration::from_secs(90))
                 .build()
                 .unwrap_or_else(|_| Client::new())

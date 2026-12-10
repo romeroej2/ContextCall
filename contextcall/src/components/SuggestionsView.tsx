@@ -8,7 +8,7 @@ interface Props {
   suggestions: Suggestion[];
   isGenerating?: boolean;
   kbConnected?: boolean;
-  kbFileCount?: number;
+  analysisError?: string | null;
   lastCheckedAt?: string | null;
   lastCheckSurfaced?: boolean | null;
   suggestionsEnabled?: boolean;
@@ -47,6 +47,7 @@ function formatRelativeTime(iso: string | null | undefined): string {
 
 function parseBullets(text: string): ParsedBullet[] {
   const lines = text.split("\n");
+  if (!lines.some((line) => /^\s*[•*-]\s+/.test(line))) return [];
   const bullets: ParsedBullet[] = [];
   let currentHeadline: string | null = null;
   let currentDetail: string | null = null;
@@ -54,7 +55,7 @@ function parseBullets(text: string): ParsedBullet[] {
   for (const line of lines) {
     const trimmed = line.trim();
 
-    if (trimmed.startsWith("\u2022") || trimmed.startsWith("-") || trimmed.startsWith("*")) {
+    if (/^[•*-]\s+/.test(trimmed)) {
       if (currentHeadline) {
         bullets.push({
           id: `bullet-${bullets.length}`,
@@ -69,8 +70,12 @@ function parseBullets(text: string): ParsedBullet[] {
       if (detail) {
         currentDetail = currentDetail ? `${currentDetail} ${detail}` : detail;
       }
-    } else if (trimmed && trimmed !== "-" && currentHeadline) {
-      currentDetail = currentDetail ? `${currentDetail} ${trimmed}` : trimmed;
+    } else if (trimmed) {
+      if (currentHeadline) {
+        currentDetail = currentDetail ? `${currentDetail} ${trimmed}` : trimmed;
+      } else {
+        bullets.push({ id: `bullet-${bullets.length}`, headline: trimmed });
+      }
     }
   }
 
@@ -87,12 +92,10 @@ function parseBullets(text: string): ParsedBullet[] {
 
 function EmptyState({
   kbConnected,
-  kbFileCount,
   lastCheckedAt,
   lastCheckSurfaced,
 }: {
   kbConnected: boolean;
-  kbFileCount: number;
   lastCheckedAt?: string | null;
   lastCheckSurfaced?: boolean | null;
 }) {
@@ -146,7 +149,7 @@ function EmptyState({
           }}
         >
           {kbConnected
-            ? `${kbFileCount > 0 ? `${kbFileCount} indexed sources available.` : "Knowledge source connected."} Last analysis ${formatRelativeTime(lastCheckedAt)}${lastCheckSurfaced ? " and it surfaced a suggestion." : "."}`
+            ? `Last analysis ${formatRelativeTime(lastCheckedAt)}${lastCheckSurfaced ? " and it surfaced a suggestion." : "."}`
             : "Transcription and notes still work without it."}
         </div>
       </div>
@@ -331,7 +334,7 @@ export function SuggestionsView({
   suggestions,
   isGenerating = false,
   kbConnected = false,
-  kbFileCount = 0,
+  analysisError = null,
   lastCheckedAt = null,
   lastCheckSurfaced = null,
   suggestionsEnabled = true,
@@ -392,28 +395,20 @@ export function SuggestionsView({
           <span>
             {isGenerating
               ? "Evaluating live conversation..."
-              : `Last analysis ${formatRelativeTime(lastCheckedAt)}${lastCheckSurfaced ? " and it surfaced a suggestion." : "."}`}
+              : lastCheckedAt
+                ? `Last analysis ${formatRelativeTime(lastCheckedAt)}${lastCheckSurfaced ? " and it surfaced a suggestion." : "."}`
+                : "Waiting for first analysis"}
           </span>
           <button type="button" onClick={() => void handleInjectTest()} style={dismissButtonStyle}>
             Test overlay
           </button>
         </div>
 
-        {isGenerating ? (
-          <div
-            style={{
-              padding: `${spacing[3]}px`,
-              borderRadius: 20,
-              border: `1px solid ${colors.accent}22`,
-              background: `${colors.accent}10`,
-              color: colors.accent,
-              fontSize: typography.md,
-              fontWeight: 700,
-            }}
-          >
-            Evaluating conversation...
-          </div>
-        ) : null}
+        {analysisError && !isGenerating && (
+          <p role="alert" style={{ margin: 0, color: colors.error, overflowWrap: "anywhere" }}>
+            {analysisError}
+          </p>
+        )}
 
         {suggestions.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", gap: spacing[3] }}>
@@ -429,7 +424,6 @@ export function SuggestionsView({
         ) : (
           <EmptyState
             kbConnected={kbConnected}
-            kbFileCount={kbFileCount}
             lastCheckedAt={lastCheckedAt}
             lastCheckSurfaced={lastCheckSurfaced}
           />

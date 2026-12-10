@@ -140,7 +140,9 @@ function App() {
   const [currentSessionId, setCurrentSessionId] = useState<string | undefined>();
   const [currentSessionNotes, setCurrentSessionNotes] = useState<EnhancedNotes | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [switchingProject, setSwitchingProject] = useState(false);
   const interviewModeEnabled = settings?.interviewModeEnabled ?? false;
+  const consultantProfile = settings?.interviewRole === "consultant";
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [sttStatus, setSttStatus] = useState<SttStatus | null>(null);
   const [isSettingUpStt, setIsSettingUpStt] = useState(false);
@@ -288,6 +290,22 @@ function App() {
     },
     [settings],
   );
+
+  const changeProject = async (projectId: string | null, name?: string) => {
+    setSwitchingProject(true);
+    try {
+      const updated = await invoke<AppSettings>("select_project", { projectId, name });
+      setSettings(updated);
+      liveSessionStore.resetSession();
+      currentSessionIdRef.current = undefined;
+      setCurrentSessionId(undefined);
+      setCurrentSessionNotes(null);
+      setHasUnreadAutoSummary(false);
+      setStopStatusMessage(null);
+    } finally {
+      setSwitchingProject(false);
+    }
+  };
 
   const refreshSttStatus = useCallback(async () => {
     try {
@@ -703,17 +721,16 @@ function App() {
     );
   }
 
-  const kbConnected = !!(settings?.obsidianVaultPath || settings?.kbFolderPath);
-  const kbFileCount = settings?.obsidianVaultPath
-    ? new Set([...(settings.obsidianKbIncludePaths || []), settings.obsidianNotesFolder]).size
-    : settings?.kbFolderPath
-      ? 1
-      : 0;
+  const kbConnected = !!(settings?.obsidianVaultPath || settings?.kbFolderPath
+    || settings?.interviewContextFolder || settings?.documentFolders.length);
+  const projectLocked = isRunning || isStopping || isImporting || switchingProject;
 
   const navItems = [
     {
       key: "transcript" as const,
-      label: interviewModeEnabled ? "Interview" : "Transcript",
+      label: interviewModeEnabled
+        ? (consultantProfile ? "Consultant" : "Interview")
+        : "Transcript",
       shortLabel: "Tx",
       icon: "transcript" as const,
     },
@@ -806,6 +823,7 @@ function App() {
           disabled={
             isStopping ||
             isImporting ||
+            switchingProject ||
             ((parakeetWarming || omniAsrWarming || cohereTranscribeWarming) && !isRunning)
           }
           engineWarming={(parakeetWarming || omniAsrWarming || cohereTranscribeWarming) && !isRunning}
@@ -878,7 +896,7 @@ function App() {
       }
       transcriptPanel={
         interviewModeEnabled ? (
-          <InterviewWorkspace currentSessionId={currentSessionId} isRecording={isRunning} />
+          <InterviewWorkspace currentSessionId={currentSessionId} isRecording={isRunning} consultant={consultantProfile} />
         ) : (
           <TranscriptWorkspace currentSessionId={currentSessionId} />
         )
@@ -900,7 +918,6 @@ function App() {
             <SuggestionsDrawer
               currentSessionId={currentSessionId}
               kbConnected={kbConnected}
-              kbFileCount={kbFileCount}
               suggestionsEnabled={settings?.suggestionsEnabled ?? true}
               suggestionIntervalSeconds={settings?.suggestionIntervalSeconds ?? 30}
               onSuggestionsEnabledChange={(enabled) =>
@@ -917,6 +934,8 @@ function App() {
               compact
               settings={settings}
               onSettingsChange={handleSettingsChange}
+              onSelectProject={changeProject}
+              projectLocked={projectLocked}
               onApiKeysSaved={() => {
                 refreshSttStatus().catch(console.error);
               }}
@@ -940,9 +959,12 @@ function App() {
 
           <div style={paneStyle(activeDrawer === "notes")}>
             <NotesView
+              key={currentSessionId ?? "no-session"}
               sessionId={currentSessionId}
               initialNotes={currentSessionNotes}
-              onNotesChange={setCurrentSessionNotes}
+              onNotesChange={(notes) => {
+                if (currentSessionIdRef.current === currentSessionId) setCurrentSessionNotes(notes);
+              }}
               isRunning={isRunning}
             />
           </div>

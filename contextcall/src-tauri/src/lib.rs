@@ -34,6 +34,8 @@ pub fn run() {
             engine::get_settings,
             engine::get_api_keys,
             engine::save_settings,
+            engine::select_project,
+            engine::check_project_documents,
             engine::save_api_keys,
             engine::set_mic_transmit_active,
             engine::list_mic_devices,

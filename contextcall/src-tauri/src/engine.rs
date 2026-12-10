@@ -18,6 +18,7 @@ use contextcall_core::{
         claude_client::{self, ClaudeCliConfig, ClaudeCliSession},
         codex_client::{self, CodexCliConfig, CodexTokenUsage},
         conversation::ContentBlock,
+        document_library::{DocumentLibrary, LibraryFolder},
         embedding_client,
         knowledge_base::{KbChunk, KnowledgeBase},
         llm_client::{strip_fences, Message},
@@ -54,7 +55,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_dialog::DialogExt;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutEvent, ShortcutState};
-use tokio::sync::{Mutex as AsyncMutex, RwLock as AsyncRwLock};
+use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
 const OVERLAY_LABEL: &str = "overlay";
@@ -287,6 +288,7 @@ pub struct SuggestionPayload {
 pub struct SuggestionCheckPayload {
     pub checked_at: String,
     pub surfaced: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -372,8 +374,8 @@ pub struct AppState {
     pub session_store: Mutex<SessionStore>,
     pub template_store: Mutex<TemplateStore>,
     pub transcript_logger: Mutex<TranscriptLogger>,
-    pub knowledge_base: AsyncMutex<KnowledgeBase>,
-    pub kb_search_snapshot: AsyncRwLock<Arc<Vec<KbChunk>>>,
+    kb_index_lock: AsyncMutex<()>,
+    kb_search_snapshot: Mutex<Arc<Vec<KbChunk>>>,
     pub suggestion_engine: AsyncMutex<SuggestionEngine>,
     pub audio_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub system_audio_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -433,17 +435,11 @@ impl AppState {
         let settings = AppSettings::load();
         let initial_mic_gate_threshold = mic_gate_threshold(&settings).to_bits();
         let initial_mic_transmit_active = mic_transmit_enabled_by_default(&settings);
-        let kb_cache = Self::persistent_data_dir().join("kb_cache.json");
-        let kb_context = knowledge_base_context(&settings, kb_cache);
-        let knowledge_base = KnowledgeBase::new(
-            kb_context.cache_path,
-            kb_context.config_fingerprint,
-            kb_context.root_marker,
-        );
+        let knowledge_base = cached_knowledge_base(&settings);
         let kb_search_snapshot = Arc::new(knowledge_base.chunks.clone());
         Self {
-            knowledge_base: AsyncMutex::new(knowledge_base),
-            kb_search_snapshot: AsyncRwLock::new(kb_search_snapshot),
+            kb_index_lock: AsyncMutex::new(()),
+            kb_search_snapshot: Mutex::new(kb_search_snapshot),
             suggestion_engine: AsyncMutex::new(SuggestionEngine::new()),
             session_store: Mutex::new(SessionStore::with_default_path()),
             template_store: Mutex::new(TemplateStore::load()),
@@ -1387,6 +1383,7 @@ async fn stop_transcription_inner(
     if let Some(handle) = suggestion_handle {
         handle.abort();
     }
+    app.emit("suggestion-finished", ()).ok();
     if let Some(handle) = poll_handle {
         handle.abort();
     }
@@ -1415,6 +1412,7 @@ async fn stop_transcription_inner(
                 session_id,
                 None,
                 NotesGenerationBehavior::persisted(false),
+                settings.clone(),
             )
             .await
             {
@@ -1430,6 +1428,7 @@ async fn stop_transcription_inner(
                     session_id,
                     None,
                     NotesGenerationBehavior::persisted(false),
+                    settings,
                 )
                 .await
                 {
@@ -2109,6 +2108,7 @@ fn codex_cli_config(settings: &AppSettings, request_kind: LlmRequestKind) -> Cod
         .obsidian_vault_pathbuf()
         .filter(|path| path.is_dir());
     let use_obsidian_search = request_kind == LlmRequestKind::LiveSuggestion
+        && settings.active_project_id.is_none()
         && settings.llm_provider == "codex-cli"
         && obsidian_vault.is_some();
     let working_dir = if use_obsidian_search {
@@ -2129,7 +2129,7 @@ fn codex_cli_config(settings: &AppSettings, request_kind: LlmRequestKind) -> Cod
 }
 
 fn codex_obsidian_search_instruction(settings: &AppSettings) -> Option<String> {
-    if settings.llm_provider != "codex-cli" {
+    if settings.llm_provider != "codex-cli" || settings.active_project_id.is_some() {
         return None;
     }
     let vault = settings.obsidian_vault_pathbuf()?;
@@ -2598,6 +2598,7 @@ struct KnowledgeBaseContext {
     root_marker: String,
 }
 
+#[derive(Debug)]
 struct ResolvedKbIndexConfig {
     root: PathBuf,
     include_paths: Vec<PathBuf>,
@@ -2626,6 +2627,8 @@ impl SettingsChangeSet {
             || previous.obsidian_vault_path != next.obsidian_vault_path
             || previous.obsidian_kb_include_paths != next.obsidian_kb_include_paths
             || previous.obsidian_notes_folder != next.obsidian_notes_folder
+            || previous.obsidian_transcripts_folder != next.obsidian_transcripts_folder
+            || previous.active_project_id != next.active_project_id
             || previous.embedding_provider != next.embedding_provider
             || ollama_embedding_config_changed
             || openai_embedding_config_changed;
@@ -2661,16 +2664,79 @@ impl SettingsChangeSet {
     }
 }
 
-fn knowledge_base_context(settings: &AppSettings, cache_path: PathBuf) -> KnowledgeBaseContext {
+fn knowledge_base_context(settings: &AppSettings) -> KnowledgeBaseContext {
+    use std::hash::{Hash, Hasher};
     let (embed_url, _, embed_model) = embed_config(settings);
-    let root_marker = resolved_kb_index_config(settings)
-        .map(|config| config.root.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let root_marker = format!("{:?}", resolved_kb_index_config(settings));
+    let config_fingerprint = format!("{embed_url}:{embed_model}");
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (
+        &settings.active_project_id,
+        &root_marker,
+        &config_fingerprint,
+    )
+        .hash(&mut hasher);
     KnowledgeBaseContext {
-        cache_path,
-        config_fingerprint: format!("{embed_url}:{embed_model}"),
+        cache_path: AppState::persistent_data_dir()
+            .join(format!("kb_cache_{:016x}.json", hasher.finish())),
+        config_fingerprint,
         root_marker,
     }
+}
+
+fn cached_knowledge_base(settings: &AppSettings) -> KnowledgeBase {
+    let context = knowledge_base_context(settings);
+    KnowledgeBase::new(
+        context.cache_path,
+        context.config_fingerprint,
+        context.root_marker,
+    )
+}
+
+fn library_folders(settings: &AppSettings) -> Vec<LibraryFolder> {
+    let mut folders = settings
+        .document_folders
+        .iter()
+        .map(String::as_str)
+        .chain(settings.interview_context_folder.as_deref())
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .map(|path| LibraryFolder {
+            path: PathBuf::from(path),
+            excluded: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    if let Some(config) = resolved_kb_index_config(settings) {
+        let root = config.root.canonicalize().unwrap_or(config.root);
+        let excluded = config
+            .exclude_relative_paths
+            .iter()
+            .map(|path| root.join(path))
+            .collect::<Vec<_>>();
+        folders.extend(config.include_paths.into_iter().filter_map(|path| {
+            let path = if path.is_absolute() {
+                path
+            } else {
+                root.join(path)
+            };
+            // A vault include must stay inside the selected vault, even when symlinked.
+            let path = path.canonicalize().unwrap_or(path);
+            path.starts_with(&root).then(|| LibraryFolder {
+                path,
+                excluded: excluded.clone(),
+            })
+        }));
+    }
+    folders
+}
+
+pub(crate) async fn load_document_library(
+    settings: &AppSettings,
+) -> Result<DocumentLibrary, String> {
+    let folders = library_folders(settings);
+    tokio::task::spawn_blocking(move || DocumentLibrary::scan(folders))
+        .await
+        .map_err(|err| format!("Could not scan project documents: {err}"))
 }
 
 fn configured_obsidian(settings: &AppSettings) -> Option<ObsidianVaultConfig> {
@@ -2719,24 +2785,17 @@ fn resolved_kb_index_config(settings: &AppSettings) -> Option<ResolvedKbIndexCon
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
+        .map(|root| root.canonicalize().unwrap_or(root))
         .map(|root| ResolvedKbIndexConfig {
-            root: root.clone(),
-            include_paths: vec![root],
+            root,
+            include_paths: vec![PathBuf::new()],
             exclude_relative_paths: Vec::new(),
         })
 }
 
-fn reinitialize_knowledge_base(state: &Arc<AppState>, settings: &AppSettings) {
-    let cache_path = AppState::persistent_data_dir().join("kb_cache.json");
-    let context = knowledge_base_context(settings, cache_path);
-    let knowledge_base = KnowledgeBase::new(
-        context.cache_path,
-        context.config_fingerprint,
-        context.root_marker,
-    );
-    let snapshot = Arc::new(knowledge_base.chunks.clone());
-    *state.knowledge_base.blocking_lock() = knowledge_base;
-    *state.kb_search_snapshot.blocking_write() = snapshot;
+fn reinitialize_knowledge_base(state: &AppState, settings: &AppSettings) {
+    let knowledge_base = cached_knowledge_base(settings);
+    *state.kb_search_snapshot.lock().unwrap() = Arc::new(knowledge_base.chunks);
 }
 
 async fn sync_knowledge_base(
@@ -2763,19 +2822,23 @@ async fn sync_knowledge_base(
         }
     };
 
-    let (count, snapshot) = {
-        let mut kb = state.knowledge_base.lock().await;
-        let count = kb
-            .index_with_paths(
-                &config.root,
-                &config.include_paths,
-                &config.exclude_relative_paths,
-                embed_fn,
-            )
-            .await?;
-        (count, Arc::new(kb.chunks.clone()))
-    };
-    *state.kb_search_snapshot.write().await = snapshot;
+    let _index = state.kb_index_lock.lock().await;
+    let mut kb = cached_knowledge_base(settings);
+    let count = kb
+        .index_with_paths(
+            &config.root,
+            &config.include_paths,
+            &config.exclude_relative_paths,
+            embed_fn,
+        )
+        .await?;
+    {
+        let current = state.settings.lock().unwrap();
+        if SettingsChangeSet::between(settings, &current).kb_config_changed {
+            return Ok(count);
+        }
+        *state.kb_search_snapshot.lock().unwrap() = Arc::new(kb.chunks);
+    }
 
     if let Some(app) = app {
         app.emit("kb-indexed", count).ok();
@@ -2970,7 +3033,11 @@ fn start_interview_if_enabled(app: &AppHandle, state: &Arc<AppState>, settings: 
     tauri::async_runtime::spawn(async move {
         match crate::interview::InterviewRuntime::start(app.clone(), settings.clone(), claude_workspace_dir()).await {
             Ok(runtime) => {
-                if *state.is_running.lock().unwrap() {
+                let current = state.settings.lock().unwrap().clone();
+                if *state.is_running.lock().unwrap()
+                    && current.active_project_id == settings.active_project_id
+                    && current.project_sources() == settings.project_sources()
+                {
                     *state.interview.lock().unwrap() = Some(runtime);
                 } else {
                     runtime.shutdown().await;
@@ -3022,6 +3089,12 @@ pub async fn interview_answer_now(
         crate::interview::InterviewRuntime::start(app.clone(), settings.clone(), claude_workspace_dir()).await?;
     // Another call may have started one while we waited; use whichever landed first.
     let runtime = {
+        let current = state.settings.lock().unwrap();
+        if current.active_project_id != settings.active_project_id
+            || interview_settings_changed(&settings, &current)
+        {
+            return Err("The copilot settings changed. Ask the question again.".into());
+        }
         let mut slot = state.interview.lock().unwrap();
         match slot.as_ref() {
             Some(winner) => Err((Arc::clone(winner), started)),
@@ -3042,21 +3115,12 @@ pub async fn interview_answer_now(
 }
 
 fn interview_settings_changed(previous: &AppSettings, next: &AppSettings) -> bool {
-    previous.interview_mode_enabled != next.interview_mode_enabled
-        || previous.interview_role != next.interview_role
-        || previous.interview_backend != next.interview_backend
-        || previous.interview_auto_answer != next.interview_auto_answer
-        || previous.interview_fast_model != next.interview_fast_model
-        || previous.interview_deep_enabled != next.interview_deep_enabled
-        || previous.interview_deep_model != next.interview_deep_model
-        || previous.interview_deep_thinking != next.interview_deep_thinking
-        || previous.interview_deep_web_search != next.interview_deep_web_search
-        || previous.interview_resume_path != next.interview_resume_path
-        || previous.interview_context_folder != next.interview_context_folder
-        || previous.interview_job_description != next.interview_job_description
-        || previous.interview_extra_context != next.interview_extra_context
+    previous.project_sources() != next.project_sources()
         || previous.transcription_locale != next.transcription_locale
         || previous.claude_cli_path != next.claude_cli_path
+        || previous.anthropic_api_base_url != next.anthropic_api_base_url
+        || previous.anthropic_api_auth_mode != next.anthropic_api_auth_mode
+        || previous.anthropic_api_model != next.anthropic_api_model
 }
 
 /// Validate the resume file without starting a session.
@@ -3071,11 +3135,20 @@ pub fn check_interview_resume(path: String) -> Result<String, String> {
 
 /// Validate a context folder without starting a session.
 #[tauri::command]
-pub fn check_interview_context_folder(path: String) -> Result<String, String> {
-    let (_, summary) = contextcall_core::intelligence::interview_engine::load_context_folder(
-        std::path::Path::new(path.trim()),
-    )?;
-    Ok(summary.describe())
+pub async fn check_interview_context_folder(path: String) -> Result<String, String> {
+    let path = PathBuf::from(path.trim());
+    if !path.is_dir() {
+        return Err("The selected context folder is unavailable.".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        DocumentLibrary::scan(vec![LibraryFolder {
+            path,
+            excluded: Vec::new(),
+        }])
+        .describe()
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -3380,9 +3453,60 @@ pub fn save_api_keys(
 
 #[tauri::command]
 pub fn save_settings(
-    new_settings: AppSettings,
+    mut new_settings: AppSettings,
     app: AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    {
+        let current = state.settings.lock().unwrap();
+        if new_settings.active_project_id != current.active_project_id {
+            return Err("The project changed. Reopen Settings and try again.".into());
+        }
+        new_settings.projects = current.projects.clone();
+        new_settings.default_project_sources = current.default_project_sources.clone();
+    }
+    new_settings.remember_active_project_settings();
+    apply_settings(new_settings, app, &state)
+}
+
+#[tauri::command]
+pub fn select_project(
+    project_id: Option<Uuid>,
+    name: Option<String>,
+    app: AppHandle,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<AppSettings, String> {
+    let mut settings = state.settings.lock().unwrap().clone();
+    if let Some(name) = name {
+        settings.create_project(&name)?;
+    } else {
+        settings.select_project(project_id)?;
+    }
+    apply_settings(settings.clone(), app, &state)?;
+    if resolved_kb_index_config(&settings).is_some() {
+        let settings = settings.clone();
+        let state = Arc::clone(&state);
+        tauri::async_runtime::spawn(async move {
+            if let Err(err) = sync_knowledge_base(None, &state, &settings).await {
+                log::warn!("Project embedding refresh failed: {err}");
+            }
+        });
+    }
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn check_project_documents(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    Ok(load_document_library(&settings).await?.describe())
+}
+
+fn apply_settings(
+    new_settings: AppSettings,
+    app: AppHandle,
+    state: &Arc<AppState>,
 ) -> Result<(), String> {
     let previous_settings = state.settings.lock().unwrap().clone();
     let changes = SettingsChangeSet::between(&previous_settings, &new_settings);
@@ -3391,22 +3515,35 @@ pub fn save_settings(
         push_to_talk_shortcut_for_plugin(&new_settings.push_to_talk_hotkey)?;
     }
     let is_running = *state.is_running.lock().unwrap();
+    let project_changed = previous_settings.active_project_id != new_settings.active_project_id;
+    let project_sources_changed =
+        previous_settings.project_sources() != new_settings.project_sources();
+    if is_running && (project_changed || project_sources_changed) {
+        return Err(
+            "Stop the recording before switching projects or editing the project profile.".into(),
+        );
+    }
     if changes.push_to_talk_changed {
         sync_push_to_talk_shortcut_registration(&app, &state, &new_settings, is_running)?;
     }
 
     let mut s = state.settings.lock().unwrap();
+    new_settings.try_save()?;
     *s = new_settings.clone();
     state
         .mic_gate_threshold
         .store(mic_gate_threshold(&s).to_bits(), Ordering::Relaxed);
     reset_mic_transmit_sources(&state, &s);
-    s.save();
+    if changes.kb_config_changed {
+        reinitialize_knowledge_base(state, &s);
+    }
     let hide_from_screen_share = s.hide_from_screen_share;
     drop(s);
 
     // An on-demand copilot (no recording) restarts with the new settings on the next question.
-    if !is_running && interview_settings_changed(&previous_settings, &new_settings) {
+    if !is_running
+        && (project_changed || interview_settings_changed(&previous_settings, &new_settings))
+    {
         if let Some(runtime) = state.interview.lock().unwrap().take() {
             let app = app.clone();
             let settings = new_settings.clone();
@@ -3415,10 +3552,6 @@ pub fn save_settings(
                 crate::interview::status_stopped(&app, &settings);
             });
         }
-    }
-
-    if changes.kb_config_changed {
-        reinitialize_knowledge_base(&state, &new_settings);
     }
 
     if changes.stt_config_changed {
@@ -3580,7 +3713,7 @@ pub fn start_transcription(
 
     let session_id = {
         let mut session_store = state.session_store.lock().unwrap();
-        session_store.start_session();
+        session_store.start_session_for_project(settings.active_project_id);
         session_store
             .current_session_id()
             .map(str::to_owned)
@@ -3851,9 +3984,20 @@ pub fn start_transcription(
         let suggestion_app = app_clone.clone();
         let suggestion_state = Arc::clone(&state_clone);
         let suggestion_recent_utterances = Arc::clone(&recent_utterances);
+        let project_settings = settings.clone();
         let suggestion_handle = tauri::async_runtime::spawn(async move {
+            if project_settings.interview_mode_enabled {
+                return;
+            }
+            let library = load_document_library(&project_settings)
+                .await
+                .unwrap_or_else(|err| {
+                    log::warn!("{err}");
+                    DocumentLibrary::default()
+                });
             let mut interval =
                 tokio::time::interval(std::time::Duration::from_secs(suggestion_interval_secs));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut last_checked_utterance_id: Option<uuid::Uuid> = None;
             interval.tick().await;
 
@@ -3905,6 +4049,19 @@ pub fn start_transcription(
                     continue;
                 }
 
+                let recent_them = recent_buf
+                    .iter()
+                    .filter(|u| matches!(u.speaker, Speaker::Them))
+                    .collect::<Vec<_>>();
+                if recent_them.is_empty() {
+                    log::info!(
+                        "suggestion skipped: insufficient context recent_them={} recent_total={}",
+                        recent_them.len(),
+                        recent_buf.len()
+                    );
+                    continue;
+                }
+
                 suggestion_app.emit("suggestion-generating", ()).ok();
                 suggestion_app
                     .emit(
@@ -3912,6 +4069,7 @@ pub fn start_transcription(
                         &SuggestionCheckPayload {
                             checked_at: chrono::Utc::now().to_rfc3339(),
                             surfaced: false,
+                            error: None,
                         },
                     )
                     .ok();
@@ -3929,7 +4087,7 @@ pub fn start_transcription(
                 }
                 let (embed_url, embed_key, embed_model) = embed_config(&settings);
                 use contextcall_core::intelligence::knowledge_base::search_chunks;
-                let kb_snapshot = suggestion_state.kb_search_snapshot.read().await.clone();
+                let kb_snapshot = suggestion_state.kb_search_snapshot.lock().unwrap().clone();
                 let kb_snapshot_chunks = kb_snapshot.len();
 
                 let embed_fn = {
@@ -3941,21 +4099,29 @@ pub fn start_transcription(
                         let key = key.clone();
                         let model = model.clone();
                         async move {
-                            contextcall_core::intelligence::embedding_client::embed(
-                                &url,
-                                key.as_deref(),
-                                &model,
-                                &texts,
-                                None,
-                                None,
+                            if kb_snapshot_chunks == 0 {
+                                return Ok(Vec::new());
+                            }
+                            tokio::time::timeout(
+                                Duration::from_secs(8),
+                                contextcall_core::intelligence::embedding_client::embed(
+                                    &url,
+                                    key.as_deref(),
+                                    &model,
+                                    &texts,
+                                    None,
+                                    None,
+                                ),
                             )
                             .await
+                            .map_err(|_| "Knowledge search timed out".to_string())?
                         }
                     }
                 };
 
-                let search_fn = move |emb: &[f32]| -> Vec<contextcall_core::models::KBResult> {
-                    search_chunks(kb_snapshot.as_ref(), emb, 5, 0.4)
+                let search_fn = |embedding: Option<&[f32]>| match embedding {
+                    Some(embedding) => search_chunks(kb_snapshot.as_ref(), embedding, 5, 0.4),
+                    None => library.search_text(&transcript_window),
                 };
 
                 let complete_fn = {
@@ -3974,20 +4140,6 @@ pub fn start_transcription(
                     }
                 };
 
-                let recent_them = recent_buf
-                    .iter()
-                    .filter(|u| matches!(u.speaker, Speaker::Them))
-                    .collect::<Vec<_>>();
-                if recent_them.is_empty() || recent_buf.len() < 3 {
-                    log::info!(
-                        "suggestion skipped: insufficient context recent_them={} recent_total={}",
-                        recent_them.len(),
-                        recent_buf.len()
-                    );
-                    suggestion_app.emit("suggestion-finished", ()).ok();
-                    continue;
-                }
-
                 let codex_vault_search = settings.llm_provider == "codex-cli"
                     && codex_obsidian_search_instruction(&settings).is_some();
                 log::info!(
@@ -3998,15 +4150,36 @@ pub fn start_transcription(
                     kb_snapshot_chunks
                 );
                 let mut engine = suggestion_state.suggestion_engine.lock().await;
-                let suggestion = engine
-                    .process_transcript_window(
+                let result = tokio::time::timeout(
+                    Duration::from_secs(90),
+                    engine.process_transcript_window(
                         &transcript_window,
                         &recent_them,
                         embed_fn,
                         search_fn,
                         complete_fn,
-                    )
-                    .await;
+                    ),
+                )
+                .await;
+                let (suggestion, error) = match result {
+                    Ok(Ok(suggestion)) => (suggestion, None),
+                    Ok(Err(err)) => {
+                        log::warn!("Live suggestion failed: {err}");
+                        (None, Some(err))
+                    }
+                    Err(_) => {
+                        reset_claude_live_session().await;
+                        (
+                            None,
+                            Some("Live analysis timed out. Analysis will resume with new transcript.".into()),
+                        )
+                    }
+                };
+                if !*suggestion_state.is_running.lock().unwrap() {
+                    break;
+                }
+                let still_enabled = suggestion_state.settings.lock().unwrap().suggestions_enabled;
+                let suggestion = suggestion.filter(|_| still_enabled);
                 let surfaced = suggestion.is_some();
 
                 if let Some(suggestion) = suggestion {
@@ -4052,6 +4225,7 @@ pub fn start_transcription(
                         &SuggestionCheckPayload {
                             checked_at: chrono::Utc::now().to_rfc3339(),
                             surfaced,
+                            error,
                         },
                     )
                     .ok();
@@ -4267,10 +4441,11 @@ pub async fn start_import_transcription(
     state.processed_segments.store(0, Ordering::Relaxed);
     drop(running);
 
+    let settings = state.settings.lock().unwrap().clone();
     // Start a new session.
     let session_id = {
         let mut ss = state.session_store.lock().unwrap();
-        ss.start_session();
+        ss.start_session_for_project(settings.active_project_id);
         ss.current_session_id()
             .map(str::to_owned)
             .ok_or_else(|| "Failed to create session".to_string())?
@@ -4279,7 +4454,6 @@ pub async fn start_import_transcription(
     state.suggestion_engine.blocking_lock().clear();
     *state.overlay_suggestion.lock().unwrap() = None;
 
-    let settings = state.settings.lock().unwrap().clone();
     let (backend, language, _stt_status) = resolve_stt_backend(&app, &settings)?;
 
     // Imports run through the same transcriber; boot llama-server when selected.
@@ -4996,15 +5170,20 @@ async fn generate_notes_for_session(
     session_id: String,
     template_id: Option<String>,
     behavior: NotesGenerationBehavior,
+    settings: AppSettings,
 ) -> Result<String, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let (records, project_id) = {
+        let store = state.session_store.lock().unwrap();
+        let project_id = store
+            .load_sidecar(&session_id)
+            .and_then(|session| session.project_id);
+        (store.load_transcript(&session_id), project_id)
+    };
+    if project_id != settings.active_project_id {
+        return Err("Switch to this session’s project before generating notes.".into());
+    }
     let will_publish_to_obsidian =
         behavior.publish_to_obsidian && configured_obsidian(&settings).is_some();
-    let records = state
-        .session_store
-        .lock()
-        .unwrap()
-        .load_transcript(&session_id);
     let transcript_chars: usize = records.iter().map(|record| record.text.len()).sum();
     log::info!(
         "generate_notes requested: session_id={}, template_id={:?}, utterances={}, transcript_chars={}",
@@ -5036,58 +5215,42 @@ async fn generate_notes_for_session(
 
     let template = resolve_template_for_generation(state, &settings, template_id.as_deref());
 
-    ensure_llama_for_provider(&settings, &settings.llm_provider).await?;
-
-    let result = if settings.llm_provider == "claude-cli" {
-        let messages =
-            notes_engine::build_notes_messages(&records, &template, &settings.transcription_locale);
-        let app_c = app.clone();
-        let emit_chunks = behavior.emit_chunks;
-        stream_notes_with_claude_cli(&settings, messages, move |chunk| {
-            if emit_chunks {
-                app_c.emit("notes-chunk", chunk).ok();
-            }
-        })
-        .await
-    } else if settings.llm_provider == "codex-cli" || settings.llm_provider == "anthropic-api" {
-        let messages =
-            notes_engine::build_notes_messages(&records, &template, &settings.transcription_locale);
-        let markdown =
-            complete_with_settings(&settings, messages, 4096, LlmRequestKind::Notes).await?;
+    let on_chunk = |text: String| {
         if behavior.emit_chunks {
-            app.emit("notes-chunk", markdown.clone()).ok();
+            let _ = app.emit("notes-chunk", serde_json::json!({
+                "sessionId": session_id,
+                "text": text,
+            }));
         }
-        Ok(markdown)
-    } else if behavior.emit_chunks {
-        let app_c = app.clone();
-        let on_chunk = move |chunk: String| {
-            app_c.emit("notes-chunk", chunk).ok();
-        };
-        let config = http_llm_config_for_provider(&settings, &settings.llm_provider);
-
-        notes_engine::generate_notes(
-            &records,
-            &template,
-            &config.base_url,
-            config.api_key.as_deref(),
-            &config.model,
-            &settings.transcription_locale,
-            on_chunk,
-        )
-        .await
-    } else {
-        let config = http_llm_config_for_provider(&settings, &settings.llm_provider);
-        notes_engine::generate_notes(
-            &records,
-            &template,
-            &config.base_url,
-            config.api_key.as_deref(),
-            &config.model,
-            &settings.transcription_locale,
-            |_| {},
-        )
-        .await
     };
+    let result = async {
+        ensure_llama_for_provider(&settings, &settings.llm_provider).await?;
+        match settings.llm_provider.as_str() {
+            "claude-cli" => {
+                let messages = notes_engine::build_notes_messages(
+                    &records, &template, &settings.transcription_locale,
+                );
+                stream_notes_with_claude_cli(&settings, messages, on_chunk).await
+            }
+            "codex-cli" | "anthropic-api" => {
+                let messages = notes_engine::build_notes_messages(
+                    &records, &template, &settings.transcription_locale,
+                );
+                let markdown = complete_with_settings(
+                    &settings, messages, 4096, LlmRequestKind::Notes,
+                ).await?;
+                on_chunk(markdown.clone());
+                Ok(markdown)
+            }
+            _ => {
+                let config = http_llm_config_for_provider(&settings, &settings.llm_provider);
+                notes_engine::generate_notes(
+                    &records, &template, &config.base_url, config.api_key.as_deref(),
+                    &config.model, &settings.transcription_locale, on_chunk,
+                ).await
+            }
+        }
+    }.await;
 
     // Strip any leaked Gemma channel tokens from the saved notes markdown.
     let result = if settings.llm_provider == "llama-server" {
@@ -5096,7 +5259,13 @@ async fn generate_notes_for_session(
         result
     };
 
-    let result = match result {
+    let result = match result.and_then(|text| {
+        if text.trim().is_empty() {
+            Err("The AI returned empty notes".into())
+        } else {
+            Ok(text)
+        }
+    }) {
         Ok(result) => result,
         Err(err) => {
             if behavior.emit_status {
@@ -5156,12 +5325,14 @@ pub async fn generate_notes(
     session_id: String,
     template_id: Option<String>,
 ) -> Result<String, String> {
+    let settings = state.settings.lock().unwrap().clone();
     generate_notes_for_session(
         &app,
         &state,
         session_id,
         template_id,
         NotesGenerationBehavior::persisted(true),
+        settings,
     )
     .await
 }
@@ -5173,12 +5344,14 @@ pub async fn generate_preview_notes(
     session_id: String,
     template_id: Option<String>,
 ) -> Result<String, String> {
+    let settings = state.settings.lock().unwrap().clone();
     generate_notes_for_session(
         &app,
         &state,
         session_id,
         template_id,
         NotesGenerationBehavior::preview(),
+        settings,
     )
     .await
 }

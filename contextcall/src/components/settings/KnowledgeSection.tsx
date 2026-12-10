@@ -231,7 +231,7 @@ export function KnowledgeSection({
                 <span>
                   {isIndexingKb
                     ? "Indexing knowledge base..."
-                    : kbStatus || `KB Connected ${kbFileCount > 0 ? `· ${kbFileCount} files` : ""}`}
+                    : kbStatus || `KB Connected ${kbFileCount > 0 ? `· ${kbFileCount} folders` : ""}`}
                 </span>
               </span>
             </div>

@@ -5,6 +5,7 @@ import { normalizeShortcut, shortcutFromKeyboardEvent } from "../hotkeys";
 import type { ApiKeys, AppSettings, CodexUsageSummary, LlamaServerStatus, MeetingTemplate, SttStatus } from "../types";
 import { colors, typography, spacing } from "../theme";
 import { PromptsView } from "./PromptsView";
+import { ProjectsView } from "./ProjectsView";
 import {
   appSettingsEqual,
   apiKeysEqual,
@@ -17,15 +18,15 @@ import { EnginesSection } from "./settings/EnginesSection";
 import { KnowledgeSection } from "./settings/KnowledgeSection";
 import { AudioSection } from "./settings/AudioSection";
 import { PrivacySection } from "./settings/PrivacySection";
-import { InterviewSection } from "./settings/InterviewSection";
+import { CopilotProfileSection, type CopilotDraft } from "./settings/CopilotProfileSection";
 import { useSettingsDisclosure } from "./settings/useSettingsDisclosure";
-import { searchSettings } from "./settings/settingsSearch";
-
-type Tab = "audio" | "engines" | "ai" | "interview" | "prompts";
+import { searchSettings, type SettingTab } from "./settings/settingsSearch";
 
 interface SettingsViewProps {
   settings?: AppSettings | null;
   onSettingsChange?: (settings: AppSettings) => void;
+  onSelectProject: (projectId: string | null, name?: string) => Promise<void>;
+  projectLocked: boolean;
   onApiKeysSaved?: () => void;
   sttStatus?: SttStatus | null;
   onSetupStt?: () => void;
@@ -36,6 +37,8 @@ interface SettingsViewProps {
 export function SettingsView({
   settings: initialSettings = null,
   onSettingsChange,
+  onSelectProject,
+  projectLocked,
   onApiKeysSaved,
   sttStatus = null,
   onSetupStt,
@@ -45,7 +48,8 @@ export function SettingsView({
   const [settings, setSettings] = useState<AppSettings | null>(initialSettings);
   const [apiKeys, setApiKeys] = useState<ApiKeys | null>(null);
   const [templates, setTemplates] = useState<MeetingTemplate[]>([]);
-  const [activeTab, setActiveTab] = useState<Tab>("audio");
+  const [activeTab, setActiveTab] = useState<SettingTab>("audio");
+  const [copilotDraft, setCopilotDraft] = useState<CopilotDraft>({});
   const [settingsQuery, setSettingsQuery] = useState("");
   const { showAdvanced, setShowAdvanced } = useSettingsDisclosure();
   const [saved, setSaved] = useState(false);
@@ -677,10 +681,11 @@ export function SettingsView({
           AI
         </button>
         <button
-          style={styles.tab(activeTab === "interview")}
-          onClick={() => setActiveTab("interview")}
+          style={styles.tab(activeTab === "projects")}
+          aria-pressed={activeTab === "projects"}
+          onClick={() => setActiveTab("projects")}
         >
-          Interview
+          Projects
         </button>
         <button
           style={styles.tab(activeTab === "prompts")}
@@ -794,15 +799,33 @@ export function SettingsView({
         />
       )}
 
-      {/* Interview Tab */}
-      {activeTab === "interview" && (
-        <InterviewSection
-          settings={settings}
-          styles={styles}
-          applyImmediateSettings={applyImmediateSettings}
-          setSettings={setSettings}
-          commitSettingsDraft={commitSettingsDraft}
-        />
+      {activeTab === "projects" && (
+        <div key={settings.activeProjectId ?? "default"}>
+          <ProjectsView
+            settings={settings}
+            styles={styles}
+            disabled={projectLocked}
+            switchDisabled={Object.keys(copilotDraft).length > 0}
+            onSelectProject={onSelectProject}
+            applyImmediateSettings={applyImmediateSettings}
+            onOpenSourceSettings={() => setActiveTab("ai")}
+          >
+            <CopilotProfileSection
+              settings={settings}
+              styles={styles}
+              disabled={projectLocked}
+              draft={copilotDraft}
+              onChange={(update) => setCopilotDraft((current) => ({ ...current, ...update }))}
+              onSave={async () => {
+                const saved = await applyImmediateSettings(copilotDraft);
+                if (saved) setCopilotDraft({});
+                return saved;
+              }}
+              onDiscard={() => setCopilotDraft({})}
+              onOpenAiSettings={() => setActiveTab("ai")}
+            />
+          </ProjectsView>
+        </div>
       )}
 
       {/* Prompts Tab */}

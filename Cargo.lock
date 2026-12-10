@@ -785,6 +785,7 @@ dependencies = [
  "libc",
  "log",
  "num-complex",
+ "quick-xml",
  "realfft",
  "reqwest 0.12.28",
  "rubato",

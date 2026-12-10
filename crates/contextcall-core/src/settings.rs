@@ -10,6 +10,57 @@ pub enum MicCaptureMode {
     PushToTalk,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopilotProfile {
+    enabled: bool,
+    backend: String,
+    role: String,
+    auto_answer: bool,
+    fast_model: String,
+    deep_enabled: bool,
+    deep_model: String,
+    deep_thinking: bool,
+    deep_web_search: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSources {
+    #[serde(default)]
+    pub kb_folder_path: Option<String>,
+    #[serde(default)]
+    pub obsidian_vault_path: Option<String>,
+    #[serde(default)]
+    pub obsidian_kb_include_paths: Vec<String>,
+    #[serde(default)]
+    pub obsidian_notes_folder: String,
+    #[serde(default)]
+    pub obsidian_transcripts_folder: String,
+    #[serde(default)]
+    pub default_notes_template_id: Option<Uuid>,
+    #[serde(default)]
+    pub interview_context_folder: Option<String>,
+    #[serde(default)]
+    pub interview_resume_path: Option<String>,
+    #[serde(default)]
+    pub interview_job_description: String,
+    #[serde(default)]
+    pub interview_extra_context: String,
+    #[serde(default)]
+    pub document_folders: Vec<String>,
+    #[serde(default)]
+    pub copilot: Option<CopilotProfile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientProject {
+    pub id: Uuid,
+    pub name: String,
+    pub sources: ProjectSources,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -134,6 +185,15 @@ pub struct AppSettings {
     #[serde(default, alias = "kb_folder_path")]
     pub kb_folder_path: Option<String>,
 
+    #[serde(default)]
+    pub active_project_id: Option<Uuid>,
+    #[serde(default)]
+    pub projects: Vec<ClientProject>,
+    #[serde(default)]
+    pub default_project_sources: Option<ProjectSources>,
+    #[serde(default)]
+    pub document_folders: Vec<String>,
+
     #[serde(default = "default_notes_folder", alias = "notes_folder_path")]
     pub notes_folder_path: String,
 
@@ -242,8 +302,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub interview_resume_path: Option<String>,
 
-    /// Folder of Markdown/text/PDF docs loaded into the copilot priming turn
-    /// (especially useful for consultant engagements).
+    /// Additional folder searched for relevant passages in copilot answers.
     #[serde(default)]
     pub interview_context_folder: Option<String>,
 
@@ -266,12 +325,156 @@ pub struct AppSettings {
 }
 
 impl AppSettings {
+    fn copilot_profile(&self) -> CopilotProfile {
+        CopilotProfile {
+            enabled: self.interview_mode_enabled,
+            backend: self.interview_backend.clone(),
+            role: self.interview_role.clone(),
+            auto_answer: self.interview_auto_answer,
+            fast_model: self.interview_fast_model.clone(),
+            deep_enabled: self.interview_deep_enabled,
+            deep_model: self.interview_deep_model.clone(),
+            deep_thinking: self.interview_deep_thinking,
+            deep_web_search: self.interview_deep_web_search,
+        }
+    }
+
+    fn apply_copilot_profile(&mut self, profile: CopilotProfile) {
+        self.interview_mode_enabled = profile.enabled;
+        self.interview_backend = profile.backend;
+        self.interview_role = profile.role;
+        self.interview_auto_answer = profile.auto_answer;
+        self.interview_fast_model = profile.fast_model;
+        self.interview_deep_enabled = profile.deep_enabled;
+        self.interview_deep_model = profile.deep_model;
+        self.interview_deep_thinking = profile.deep_thinking;
+        self.interview_deep_web_search = profile.deep_web_search;
+    }
+
+    fn migrate_project_profiles(&mut self) {
+        let shared = self.copilot_profile();
+        for sources in self
+            .projects
+            .iter_mut()
+            .map(|project| &mut project.sources)
+            .chain(self.default_project_sources.iter_mut())
+        {
+            sources.copilot.get_or_insert_with(|| shared.clone());
+        }
+    }
+
+    pub fn remember_active_project_settings(&mut self) {
+        let current = self.project_sources();
+        match self.active_project_id {
+            Some(id) => {
+                if let Some(project) = self.projects.iter_mut().find(|project| project.id == id) {
+                    project.sources = current;
+                }
+            }
+            None => self.default_project_sources = Some(current),
+        }
+    }
+
+    pub fn project_sources(&self) -> ProjectSources {
+        ProjectSources {
+            kb_folder_path: self.kb_folder_path.clone(),
+            obsidian_vault_path: self.obsidian_vault_path.clone(),
+            obsidian_kb_include_paths: self.obsidian_kb_include_paths.clone(),
+            obsidian_notes_folder: self.obsidian_notes_folder.clone(),
+            obsidian_transcripts_folder: self.obsidian_transcripts_folder.clone(),
+            default_notes_template_id: self.default_notes_template_id,
+            interview_context_folder: self.interview_context_folder.clone(),
+            interview_resume_path: self.interview_resume_path.clone(),
+            interview_job_description: self.interview_job_description.clone(),
+            interview_extra_context: self.interview_extra_context.clone(),
+            document_folders: self.document_folders.clone(),
+            copilot: Some(self.copilot_profile()),
+        }
+    }
+
+    pub fn select_project(&mut self, id: Option<Uuid>) -> Result<(), String> {
+        if id == self.active_project_id {
+            return Ok(());
+        }
+        self.migrate_project_profiles();
+        let target = match id {
+            Some(id) => self
+                .projects
+                .iter()
+                .find(|project| project.id == id)
+                .ok_or("Project no longer exists")?
+                .sources
+                .clone(),
+            None => self
+                .default_project_sources
+                .clone()
+                .unwrap_or_else(|| Self::default().project_sources()),
+        };
+        self.remember_active_project_settings();
+        if let Some(profile) = target.copilot {
+            self.apply_copilot_profile(profile);
+        }
+        self.kb_folder_path = target.kb_folder_path;
+        self.obsidian_vault_path = target.obsidian_vault_path;
+        self.obsidian_kb_include_paths = target.obsidian_kb_include_paths;
+        self.obsidian_notes_folder = target.obsidian_notes_folder;
+        self.obsidian_transcripts_folder = target.obsidian_transcripts_folder;
+        self.default_notes_template_id = target.default_notes_template_id;
+        self.interview_context_folder = target.interview_context_folder;
+        self.interview_resume_path = target.interview_resume_path;
+        self.interview_job_description = target.interview_job_description;
+        self.interview_extra_context = target.interview_extra_context;
+        self.document_folders = target.document_folders;
+        self.active_project_id = id;
+        Ok(())
+    }
+
+    pub fn create_project(&mut self, name: &str) -> Result<Uuid, String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 80 {
+            return Err("Enter a project name between 1 and 80 characters".into());
+        }
+        if name.eq_ignore_ascii_case("Default")
+            || self
+                .projects
+                .iter()
+                .any(|project| project.name.eq_ignore_ascii_case(name))
+        {
+            return Err("A project with this name already exists".into());
+        }
+        let id = Uuid::new_v4();
+        self.projects.push(ClientProject {
+            id,
+            name: name.into(),
+            sources: Self::default().project_sources(),
+        });
+        self.select_project(Some(id))?;
+        Ok(id)
+    }
+
     pub fn load() -> Self {
         Self::load_from(Self::default_path())
     }
 
     pub fn save(&self) {
         self.save_to(Self::default_path());
+    }
+
+    pub fn try_save(&self) -> Result<(), String> {
+        let path = Self::default_path();
+        let parent = path.parent().ok_or("Settings folder is unavailable")?;
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(parent)?;
+            let temporary = parent.join(format!(".settings-{}.tmp", Uuid::new_v4()));
+            let json = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+            let result =
+                std::fs::write(&temporary, json).and_then(|_| std::fs::rename(&temporary, &path));
+            if result.is_err() {
+                let _ = std::fs::remove_file(temporary);
+            }
+            result
+        };
+        write().map_err(|err| format!("Could not save settings: {err}"))
     }
 
     pub fn default_path() -> PathBuf {
@@ -311,6 +514,7 @@ impl AppSettings {
             other => other,
         }
         .to_string();
+        s.migrate_project_profiles();
         s
     }
 
@@ -372,6 +576,10 @@ impl Default for AppSettings {
             suggestion_interval_seconds: default_suggestion_interval_seconds(),
             suggestions_enabled: default_true(),
             kb_folder_path: None,
+            active_project_id: None,
+            projects: Vec::new(),
+            default_project_sources: None,
+            document_folders: Vec::new(),
             notes_folder_path: default_notes_folder(),
             obsidian_vault_path: None,
             obsidian_kb_include_paths: Vec::new(),
@@ -563,6 +771,128 @@ fn default_obsidian_transcripts_folder() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn project_switch_restores_each_clients_sources_after_reload() {
+        let mut settings = AppSettings::default();
+        settings.interview_context_folder = Some("original-library".into());
+        settings.obsidian_vault_path = Some("original-vault".into());
+
+        let first = settings.create_project("First client").unwrap();
+        assert!(settings.interview_context_folder.is_none());
+        assert!(settings.obsidian_vault_path.is_none());
+        settings.document_folders = vec!["first-library".into(), "first-contracts".into()];
+
+        let second = settings.create_project("Second client").unwrap();
+        assert!(settings.document_folders.is_empty());
+        settings.interview_job_description = "Second client engagement".into();
+
+        let json = serde_json::to_string(&settings).unwrap();
+        let mut loaded: AppSettings = serde_json::from_str(&json).unwrap();
+        loaded.select_project(Some(first)).unwrap();
+        assert_eq!(
+            loaded.document_folders,
+            ["first-library", "first-contracts"]
+        );
+        assert!(loaded.interview_job_description.is_empty());
+        loaded.select_project(None).unwrap();
+        assert_eq!(
+            loaded.interview_context_folder.as_deref(),
+            Some("original-library")
+        );
+        assert_eq!(
+            loaded.obsidian_vault_path.as_deref(),
+            Some("original-vault")
+        );
+        loaded.select_project(Some(second)).unwrap();
+        assert_eq!(loaded.interview_job_description, "Second client engagement");
+        assert!(loaded.document_folders.is_empty());
+    }
+
+    #[test]
+    fn saved_projects_restore_copilot_mode_context_and_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut settings = AppSettings::default();
+        settings.claude_cli_path = "/opt/local/bin/claude".into();
+        settings.interview_mode_enabled = true;
+        settings.interview_resume_path = Some("candidate.pdf".into());
+
+        let client = settings.create_project("Client call").unwrap();
+        assert!(!settings.interview_mode_enabled);
+        assert!(settings.interview_resume_path.is_none());
+        settings.interview_mode_enabled = true;
+        settings.interview_role = "consultant".into();
+        settings.interview_backend = "anthropic-api".into();
+        settings.interview_auto_answer = false;
+        settings.interview_fast_model = "sonnet".into();
+        settings.interview_deep_enabled = false;
+        settings.interview_job_description = "Migrate the client database".into();
+        settings.remember_active_project_settings();
+        settings.save_to(path.clone());
+
+        let mut loaded = AppSettings::load_from(path);
+        let saved_client = loaded
+            .projects
+            .iter()
+            .find(|project| project.id == client)
+            .unwrap();
+        assert_eq!(saved_client.sources.copilot, Some(loaded.copilot_profile()));
+        loaded.select_project(None).unwrap();
+        assert!(loaded.interview_mode_enabled);
+        assert_eq!(loaded.interview_role, "interview");
+        assert_eq!(
+            loaded.interview_resume_path.as_deref(),
+            Some("candidate.pdf")
+        );
+        assert!(loaded.interview_auto_answer);
+        assert!(loaded.interview_deep_enabled);
+        loaded.select_project(Some(client)).unwrap();
+        assert_eq!(loaded.interview_role, "consultant");
+        assert_eq!(loaded.interview_backend, "anthropic-api");
+        assert_eq!(loaded.interview_fast_model, "sonnet");
+        assert!(!loaded.interview_auto_answer);
+        assert!(!loaded.interview_deep_enabled);
+        assert!(loaded.interview_resume_path.is_none());
+        assert_eq!(
+            loaded.interview_job_description,
+            "Migrate the client database"
+        );
+        assert_eq!(loaded.claude_cli_path, "/opt/local/bin/claude");
+    }
+
+    #[test]
+    fn old_project_library_inherits_previously_shared_copilot_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut settings = AppSettings::default();
+        let client = settings.create_project("Existing client").unwrap();
+        settings.document_folders = vec!["client-docs".into()];
+        settings.select_project(None).unwrap();
+        settings.interview_mode_enabled = true;
+        settings.interview_role = "consultant".into();
+        settings.interview_fast_model = "opus".into();
+        let mut before_migration = serde_json::to_value(settings).unwrap();
+        before_migration["projects"][0]["sources"]
+            .as_object_mut()
+            .unwrap()
+            .remove("copilot");
+        before_migration["defaultProjectSources"]
+            .as_object_mut()
+            .unwrap()
+            .remove("copilot");
+        std::fs::write(&path, serde_json::to_vec(&before_migration).unwrap()).unwrap();
+
+        let mut loaded = AppSettings::load_from(path);
+        loaded.select_project(Some(client)).unwrap();
+        assert!(loaded.interview_mode_enabled);
+        assert_eq!(loaded.interview_role, "consultant");
+        assert_eq!(loaded.interview_fast_model, "opus");
+        assert_eq!(loaded.document_folders, ["client-docs"]);
+        loaded.interview_role = "interview".into();
+        loaded.select_project(None).unwrap();
+        assert_eq!(loaded.interview_role, "consultant");
+    }
+
     use super::*;
     use tempfile::tempdir;
 

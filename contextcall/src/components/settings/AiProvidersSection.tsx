@@ -92,6 +92,86 @@ export function AiProvidersSection({
     }
   };
 
+  const anthropicConnectionFields = (
+    <>
+      <div style={styles.fieldWrap}>
+        <label style={styles.labelStyle}>Anthropic API Key</label>
+        <div style={{ display: "flex", gap: spacing[2], alignItems: "flex-start" }}>
+          <input
+            type="password"
+            value={apiKeys.anthropicApiKey}
+            onChange={(e) => {
+              setAnthropicApiStatus(null);
+              setApiKeys({ ...apiKeys, anthropicApiKey: e.target.value });
+            }}
+            onBlur={() => void commitApiKeysDraft()}
+            onKeyDown={(e) => handleTextFieldCommitKeyDown(e, commitApiKeysDraft)}
+            style={styles.inputStyle}
+            placeholder="sk-ant-..."
+          />
+          <button
+            style={styles.buttonSecondary}
+            onClick={() => void checkAnthropicApi()}
+            disabled={isCheckingAnthropicApi}
+          >
+            {isCheckingAnthropicApi ? "Checking..." : "Check"}
+          </button>
+        </div>
+        {anthropicApiStatus && (
+          <div
+            style={{
+              ...styles.statusBadge(anthropicApiStatus.ok ? "success" : "error"),
+              marginTop: spacing[2],
+            }}
+          >
+            <span>{anthropicApiStatus.message}</span>
+          </div>
+        )}
+        <span style={{ fontSize: typography.sm, color: colors.textMuted, marginTop: 4, display: "block" }}>
+          Stored in the OS keychain. Use an API key from the Anthropic Console; Claude.ai / Claude Code subscription logins are not supported.
+        </span>
+      </div>
+      <LabeledTextField
+        styles={styles}
+        label="Model"
+        value={settings.anthropicApiModel}
+        onChange={(v) => {
+          setAnthropicApiStatus(null);
+          setSettings({ ...settings, anthropicApiModel: v });
+        }}
+        onCommit={commitSettingsDraft}
+        placeholder="claude-sonnet-5-5"
+        hint="e.g. claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5"
+      />
+      <LabeledTextField
+        styles={styles}
+        label="Base URL"
+        value={settings.anthropicApiBaseUrl}
+        onChange={(v) => {
+          setAnthropicApiStatus(null);
+          setSettings({ ...settings, anthropicApiBaseUrl: v });
+        }}
+        onCommit={commitSettingsDraft}
+        placeholder="https://api.anthropic.com"
+        hint="Change only to use an Anthropic-compatible gateway."
+      />
+      <div style={styles.fieldWrap}>
+        <label style={styles.labelStyle}>Auth Header</label>
+        <select
+          value={settings.anthropicApiAuthMode}
+          onChange={(e) => {
+            setAnthropicApiStatus(null);
+            void applyImmediateSettings({ anthropicApiAuthMode: e.target.value });
+          }}
+          style={styles.selectStyle}
+        >
+          <option value="x-api-key">x-api-key (Anthropic API)</option>
+          <option value="bearer">Authorization: Bearer (gateway)</option>
+        </select>
+      </div>
+    </>
+  );
+
   return (
     <div>
       {/* Mode Selection */}
@@ -365,83 +445,7 @@ export function AiProvidersSection({
             </div>
           </>
         ) : isAnthropicApiMode ? (
-          <>
-            <div style={styles.fieldWrap}>
-              <label style={styles.labelStyle}>Anthropic API Key</label>
-              <div style={{ display: "flex", gap: spacing[2], alignItems: "flex-start" }}>
-                <input
-                  type="password"
-                  value={apiKeys.anthropicApiKey}
-                  onChange={(e) => {
-                    setAnthropicApiStatus(null);
-                    setApiKeys({ ...apiKeys, anthropicApiKey: e.target.value });
-                  }}
-                  onBlur={() => void commitApiKeysDraft()}
-                  onKeyDown={(e) => handleTextFieldCommitKeyDown(e, commitApiKeysDraft)}
-                  style={styles.inputStyle}
-                  placeholder="sk-ant-..."
-                />
-                <button
-                  style={styles.buttonSecondary}
-                  onClick={() => void checkAnthropicApi()}
-                  disabled={isCheckingAnthropicApi}
-                >
-                  {isCheckingAnthropicApi ? "Checking..." : "Check"}
-                </button>
-              </div>
-              {anthropicApiStatus && (
-                <div
-                  style={{
-                    ...styles.statusBadge(anthropicApiStatus.ok ? "success" : "error"),
-                    marginTop: spacing[2],
-                  }}
-                >
-                  <span>{anthropicApiStatus.message}</span>
-                </div>
-              )}
-              <span style={{ fontSize: typography.sm, color: colors.textMuted, marginTop: 4, display: "block" }}>
-                Stored in the OS keychain. Use an API key from the Anthropic Console; Claude.ai / Claude Code subscription logins are not supported.
-              </span>
-            </div>
-            <LabeledTextField
-              styles={styles}
-              label="Model"
-              value={settings.anthropicApiModel}
-              onChange={(v) => {
-                setAnthropicApiStatus(null);
-                setSettings({ ...settings, anthropicApiModel: v });
-              }}
-              onCommit={commitSettingsDraft}
-              placeholder="claude-sonnet-5-5"
-              hint="e.g. claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5"
-            />
-            <LabeledTextField
-              styles={styles}
-              label="Base URL"
-              value={settings.anthropicApiBaseUrl}
-              onChange={(v) => {
-                setAnthropicApiStatus(null);
-                setSettings({ ...settings, anthropicApiBaseUrl: v });
-              }}
-              onCommit={commitSettingsDraft}
-              placeholder="https://api.anthropic.com"
-              hint="Change only to use an Anthropic-compatible gateway."
-            />
-            <div style={styles.fieldWrap}>
-              <label style={styles.labelStyle}>Auth Header</label>
-              <select
-                value={settings.anthropicApiAuthMode}
-                onChange={(e) => {
-                  setAnthropicApiStatus(null);
-                  void applyImmediateSettings({ anthropicApiAuthMode: e.target.value });
-                }}
-                style={styles.selectStyle}
-              >
-                <option value="x-api-key">x-api-key (Anthropic API)</option>
-                <option value="bearer">Authorization: Bearer (gateway)</option>
-              </select>
-            </div>
-          </>
+          anthropicConnectionFields
         ) : settings.llmProvider === "openrouter" ? (
           <>
             <LabeledTextField
@@ -511,6 +515,25 @@ export function AiProvidersSection({
           </>
         )}
       </div>
+
+      {!isClaudeCliMode && (
+        <details style={styles.section}>
+          <summary style={styles.labelStyle}>Claude Code connection</summary>
+          <ClaudeCliCheck
+            settings={settings}
+            styles={styles}
+            setSettings={setSettings}
+            commitSettingsDraft={commitSettingsDraft}
+            model={settings.interviewFastModel}
+          />
+        </details>
+      )}
+      {!isAnthropicApiMode && (
+        <details style={styles.section}>
+          <summary style={styles.labelStyle}>Anthropic API connection</summary>
+          {anthropicConnectionFields}
+        </details>
+      )}
 
       <AdvancedToggle checked={showAdvanced} onChange={onToggleAdvanced} styles={styles} />
       {showAdvanced && (

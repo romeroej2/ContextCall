@@ -310,6 +310,8 @@ pub struct SessionIndex {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionSidecar {
     pub index: SessionIndex,
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
     pub notes: Option<EnhancedNotes>,
     #[serde(default)]
     pub suggestion_feedback: Vec<SuggestionFeedbackEntry>,

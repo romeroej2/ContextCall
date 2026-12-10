@@ -23,6 +23,7 @@ export interface SuggestionStatusState {
   isGenerating: boolean;
   lastCheckedAt: string | null;
   lastCheckSurfaced: boolean | null;
+  error: string | null;
 }
 
 export interface LiveSessionState {
@@ -115,6 +116,7 @@ const EMPTY_SUGGESTION_STATUS: SuggestionStatusState = {
   isGenerating: false,
   lastCheckedAt: null,
   lastCheckSurfaced: null,
+  error: null,
 };
 
 const EMPTY_STATE: LiveSessionState = {
@@ -308,7 +310,7 @@ class LiveSessionStore {
     this.update((current) => ({
       ...current,
       interviewAnswers: [
-        ...current.interviewAnswers,
+        ...current.interviewAnswers.map((answer) => ({ ...answer, fastDone: true, deepDone: true })),
         {
           id: payload.id,
           question: payload.question,
@@ -369,13 +371,14 @@ class LiveSessionStore {
     this.update((current) => ({ ...current, interviewStatus }));
   };
 
-  setSuggestionCheck = (checkedAt: string, surfaced: boolean | null) => {
+  setSuggestionCheck = (checkedAt: string, surfaced: boolean | null, error: string | null = null) => {
     this.update((current) => ({
       ...current,
       suggestionStatus: {
         ...current.suggestionStatus,
         lastCheckedAt: checkedAt,
         lastCheckSurfaced: surfaced,
+        error,
       },
     }));
   };

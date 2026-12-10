@@ -7,7 +7,6 @@ import { SuggestionsView } from "./SuggestionsView";
 interface SuggestionsDrawerProps {
   currentSessionId?: string;
   kbConnected: boolean;
-  kbFileCount: number;
   suggestionsEnabled: boolean;
   suggestionIntervalSeconds: number;
   onSuggestionsEnabledChange: (enabled: boolean) => void;
@@ -17,7 +16,6 @@ interface SuggestionsDrawerProps {
 export function SuggestionsDrawer({
   currentSessionId,
   kbConnected,
-  kbFileCount,
   suggestionsEnabled,
   suggestionIntervalSeconds,
   onSuggestionsEnabledChange,
@@ -56,7 +54,7 @@ export function SuggestionsDrawer({
       suggestions={suggestions}
       isGenerating={suggestionStatus.isGenerating}
       kbConnected={kbConnected}
-      kbFileCount={kbFileCount}
+      analysisError={suggestionStatus.error}
       lastCheckedAt={suggestionStatus.lastCheckedAt}
       lastCheckSurfaced={suggestionStatus.lastCheckSurfaced}
       suggestionsEnabled={suggestionsEnabled}

@@ -196,7 +196,18 @@ pub fn parse_output_line(line: &str) -> OutputLine {
         }
         Some("result") => {
             let ok = value["subtype"] == "success" && !value["is_error"].as_bool().unwrap_or(false);
-            let text = value["result"].as_str().unwrap_or_default().to_string();
+            let text = value["result"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    value["errors"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                });
             let usage = value.get("usage").map(|u| TurnUsage {
                 input_tokens: u["input_tokens"].as_u64(),
                 cache_read_input_tokens: u["cache_read_input_tokens"].as_u64(),
@@ -289,6 +300,11 @@ impl ClaudeCliSession {
             next_request_id: AtomicU64::new(1),
             _child: Mutex::new(child),
         })
+    }
+
+    async fn terminate(&self) {
+        self.alive.store(false, Ordering::Relaxed);
+        let _ = self._child.lock().await.start_kill();
     }
 
     pub fn is_alive(&self) -> bool {
@@ -389,7 +405,13 @@ impl ConversationSession for ClaudeCliSession {
             self.active.lock().unwrap().take();
             return Err(err);
         }
-        let _ = done_rx.await;
+        if tokio::time::timeout(Duration::from_secs(180), done_rx)
+            .await
+            .is_err()
+        {
+            self.terminate().await;
+            return Err("Claude CLI timed out".into());
+        }
         Ok(())
     }
 
@@ -410,6 +432,14 @@ impl ConversationSession for ClaudeCliSession {
                 log::warn!("Claude CLI interrupt failed: {err}");
             }
         }
+    }
+
+    async fn abort(&self) {
+        self.terminate().await;
+    }
+
+    fn is_alive(&self) -> bool {
+        ClaudeCliSession::is_alive(self)
     }
 
     fn model(&self) -> &str {
@@ -463,7 +493,7 @@ pub async fn complete_turn(
     {
         Ok(result) => result,
         Err(_) => {
-            session.interrupt().await;
+            session.abort().await;
             Err("Claude CLI timed out".into())
         }
     }

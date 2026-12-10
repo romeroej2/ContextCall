@@ -66,6 +66,9 @@ export interface AppSettings {
   suggestionIntervalSeconds: number;
   suggestionsEnabled: boolean;
   kbFolderPath: string | null;
+  activeProjectId: string | null;
+  projects: { id: string; name: string }[];
+  documentFolders: string[];
   notesFolderPath: string;
   obsidianVaultPath: string | null;
   obsidianKbIncludePaths: string[];

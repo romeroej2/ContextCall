@@ -34,6 +34,10 @@ impl SessionStore {
     }
 
     pub fn start_session(&mut self) {
+        self.start_session_for_project(None);
+    }
+
+    pub fn start_session_for_project(&mut self, project_id: Option<uuid::Uuid>) {
         let now: DateTime<Utc> = Utc::now();
         let id = format!("session_{}", now.format("%Y-%m-%d_%H-%M-%S"));
         let path = self.sessions_dir.join(format!("{}.jsonl", id));
@@ -42,7 +46,9 @@ impl SessionStore {
                 self.current_id = Some(id.clone());
                 self.current_file = Some(f);
                 self.current_utterance_count = 0;
-                self.write_sidecar(&Self::sidecar_stub(&id, now, 0, None));
+                let mut sidecar = Self::sidecar_stub(&id, now, 0, None);
+                sidecar.project_id = project_id;
+                self.write_sidecar(&sidecar);
             }
             Err(e) => log::error!("SessionStore: failed to create session file: {e}"),
         }
@@ -161,6 +167,7 @@ impl SessionStore {
                 utterance_count,
                 has_notes: false,
             },
+            project_id: None,
             notes: None,
             suggestion_feedback: Vec::new(),
         }

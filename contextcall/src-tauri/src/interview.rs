@@ -19,7 +19,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{mpsc, oneshot};
 
@@ -65,7 +65,7 @@ pub struct StatusPayload {
 }
 
 struct Tiered {
-    session: Arc<dyn ConversationSession>,
+    session: tokio::sync::Mutex<Arc<dyn ConversationSession>>,
     /// Generation of the question turn this session is streaming (0 = none; the
     /// priming turn never counts, so it is never interrupted).
     answering: AtomicU64,
@@ -78,6 +78,11 @@ pub struct InterviewRuntime {
     tracker: Mutex<InterviewTracker>,
     generation: AtomicU64,
     auto_answer: bool,
+    library: Arc<contextcall_core::intelligence::document_library::DocumentLibrary>,
+    stopped: std::sync::atomic::AtomicBool,
+    settings: AppSettings,
+    workspace: PathBuf,
+    priming: Vec<ContentBlock>,
 }
 
 fn claude_config(
@@ -188,19 +193,9 @@ pub fn load_profile(settings: &AppSettings) -> Result<InterviewProfile, String> 
         Some(path) => Some(interview_engine::load_resume(std::path::Path::new(path))?),
         None => None,
     };
-    let context_docs = match settings
-        .interview_context_folder
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-    {
-        Some(path) => interview_engine::load_context_folder(std::path::Path::new(path))?.0,
-        None => Vec::new(),
-    };
     Ok(InterviewProfile {
         role: CopilotRole::from_setting(&settings.interview_role),
         resume,
-        context_docs,
         job_description: settings.interview_job_description.clone(),
         extra_context: settings.interview_extra_context.clone(),
         response_language: settings.transcription_locale.clone(),
@@ -246,47 +241,72 @@ impl InterviewRuntime {
                 Ok(None)
             }
         };
-        let (fast, deep) = tokio::join!(fast_fut, deep_fut);
+        let (fast, deep, library) = tokio::join!(
+            fast_fut,
+            deep_fut,
+            crate::engine::load_document_library(&settings),
+        );
+        let library = Arc::new(library?);
         let fast = fast?;
         let deep = match deep {
             Ok(deep) => deep,
             Err(err) => {
                 log::warn!("interview deep tier unavailable: {err}");
+                let mut fast_only = settings.clone();
+                fast_only.interview_deep_enabled = false;
+                emit_status(
+                    &app,
+                    "error",
+                    format!("Deep answers unavailable: {err}"),
+                    &fast_only,
+                );
                 None
             }
         };
 
+        let priming = interview_engine::priming_turn(&profile);
+        let fast_prime = Arc::clone(&fast);
+        let deep_prime = deep.clone();
         let runtime = Arc::new(Self {
             app: app.clone(),
             fast: Tiered {
-                session: fast,
+                session: tokio::sync::Mutex::new(fast),
                 answering: AtomicU64::new(0),
             },
             deep: deep.map(|session| Tiered {
-                session,
+                session: tokio::sync::Mutex::new(session),
                 answering: AtomicU64::new(0),
             }),
             tracker: Mutex::new(InterviewTracker::new()),
             generation: AtomicU64::new(0),
             auto_answer: settings.interview_auto_answer,
+            library,
+            stopped: std::sync::atomic::AtomicBool::new(false),
+            settings: settings.clone(),
+            workspace,
+            priming: priming.clone(),
         });
 
-        // Priming runs in the background; question turns queue behind it per session.
-        let priming = interview_engine::priming_turn(&profile);
         let started = Instant::now();
-        let fast_prime = prime(Arc::clone(&runtime.fast.session), priming.clone());
-        let deep_prime = runtime
-            .deep
-            .as_ref()
-            .map(|deep| prime(Arc::clone(&deep.session), priming));
+        let fast_prime = prime(fast_prime, priming.clone());
+        let deep_prime = deep_prime.map(|session| prime(session, priming));
         let status_app = app.clone();
-        let status_settings = settings.clone();
+        let mut status_settings = settings;
+        status_settings.interview_deep_enabled = runtime.deep.is_some();
+        let weak_runtime = Arc::downgrade(&runtime);
         tauri::async_runtime::spawn(async move {
-            let fast_result = fast_prime.await;
-            if let Some(deep_prime) = deep_prime {
-                if let Err(err) = deep_prime.await {
-                    log::warn!("interview deep priming failed: {err}");
+            let (fast_result, _) = tokio::join!(fast_prime, async {
+                if let Some(deep_prime) = deep_prime {
+                    if let Err(err) = deep_prime.await {
+                        log::warn!("interview deep priming failed: {err}");
+                    }
                 }
+            });
+            let Some(runtime) = weak_runtime.upgrade() else {
+                return;
+            };
+            if runtime.stopped.load(Ordering::SeqCst) {
+                return;
             }
             match fast_result {
                 Ok(()) => {
@@ -362,12 +382,42 @@ impl InterviewRuntime {
             },
         );
 
-        let turn = if direct {
+        let mut turn = if direct {
             interview_engine::direct_question_turn(&question, &context)
         } else {
             interview_engine::question_turn(&question, &context)
         };
         let started = Instant::now();
+        let reference_query = question.clone();
+        let library = Arc::clone(&self.library);
+        let runtime = Arc::clone(self);
+        tauri::async_runtime::spawn(async move {
+            let references =
+                tokio::task::spawn_blocking(move || library.context_for_question(&reference_query))
+                    .await
+                    .unwrap_or_default();
+            if !runtime.is_current(generation) {
+                return;
+            }
+            turn.extend(references);
+            runtime.dispatch_answer(
+                id,
+                turn,
+                generation,
+                started,
+                signal != QuestionSignal::Explicit && !manual,
+            );
+        });
+    }
+
+    fn dispatch_answer(
+        self: &Arc<Self>,
+        id: String,
+        turn: Vec<ContentBlock>,
+        generation: u64,
+        started: Instant,
+        wait_for_gate: bool,
+    ) {
         let (gate_open_tx, gate_open_rx) = oneshot::channel::<bool>();
 
         let runtime = Arc::clone(self);
@@ -390,9 +440,20 @@ impl InterviewRuntime {
             let runtime = Arc::clone(self);
             // Explicit questions start the deep tier at once; likely ones wait for the
             // fast tier to confirm this is a real question (not NONE).
-            let wait_for_gate = signal != QuestionSignal::Explicit && !manual;
             tauri::async_runtime::spawn(async move {
                 if wait_for_gate && !gate_open_rx.await.unwrap_or(false) {
+                    if runtime.is_current(generation) {
+                        let _ = runtime.app.emit(
+                            ANSWER_EVENT,
+                            &AnswerPayload {
+                                id,
+                                tier: Tier::Deep,
+                                kind: "dismissed",
+                                text: String::new(),
+                                elapsed_ms: started.elapsed().as_millis() as u64,
+                            },
+                        );
+                    }
                     return;
                 }
                 runtime
@@ -410,7 +471,7 @@ impl InterviewRuntime {
     }
 
     fn is_current(&self, generation: u64) -> bool {
-        self.generation.load(Ordering::SeqCst) == generation
+        !self.stopped.load(Ordering::SeqCst) && self.generation.load(Ordering::SeqCst) == generation
     }
 
     async fn run_tier(
@@ -428,29 +489,6 @@ impl InterviewRuntime {
         if !self.is_current(generation) {
             return;
         }
-        // Cut off the previous answer still streaming on this session (its turn is
-        // the active one: ours is only sent below).
-        if tiered.answering.swap(generation, Ordering::SeqCst) != 0 {
-            tiered.session.interrupt().await;
-        }
-
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let runtime = Arc::clone(&self);
-        let send = tokio::spawn(async move {
-            let Some(tiered) = runtime.tier(tier) else {
-                return Ok(());
-            };
-            let result = tiered.session.send_turn(turn, tx).await;
-            // Clear only once the CLI turn has really ended, even if we stopped listening.
-            let _ = tiered.answering.compare_exchange(
-                generation,
-                0,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            );
-            result
-        });
-
         let emit = |kind: &'static str, text: String| {
             let _ = self.app.emit(
                 ANSWER_EVENT,
@@ -463,17 +501,109 @@ impl InterviewRuntime {
                 },
             );
         };
+        let session = {
+            let mut slot = tiered.session.lock().await;
+            if !slot.is_alive() {
+                match spawn_session(&self.settings, self.workspace.clone(), tier).await {
+                    Ok(replacement) => {
+                        if let Err(err) =
+                            prime(Arc::clone(&replacement), self.priming.clone()).await
+                        {
+                            if self.is_current(generation) {
+                                emit("error", err);
+                            }
+                            return;
+                        }
+                        *slot = replacement;
+                    }
+                    Err(err) => {
+                        if self.is_current(generation) {
+                            emit("error", err);
+                        }
+                        return;
+                    }
+                }
+            }
+            Arc::clone(&slot)
+        };
+        if !self.is_current(generation) {
+            return;
+        }
+        if tiered.answering.swap(generation, Ordering::SeqCst) != 0 {
+            // A stalled write must not block the next turn indefinitely.
+            if tokio::time::timeout(Duration::from_secs(2), session.interrupt())
+                .await
+                .is_err()
+            {
+                session.abort().await;
+                if self.is_current(generation) {
+                    emit(
+                        "error",
+                        "The AI connection stalled. Ask the question again.".into(),
+                    );
+                }
+                return;
+            }
+        }
+        if !self.is_current(generation) {
+            return;
+        }
+
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let send_session = Arc::clone(&session);
+        let runtime = Arc::clone(&self);
+        let send = tokio::spawn(async move {
+            let result = send_session.send_turn(turn, tx).await;
+            if let Some(tiered) = runtime.tier(tier) {
+                let _ = tiered.answering.compare_exchange(
+                    generation,
+                    0,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                );
+            }
+            result
+        });
 
         let mut gate = NoneGate::default();
         let mut released = false;
         let mut dismissed = false;
-        while let Some(event) = rx.recv().await {
+        let mut received_delta = false;
+        let deadline = tokio::time::Instant::now()
+            + match tier {
+                Tier::Fast => Duration::from_secs(60),
+                Tier::Deep => Duration::from_secs(120),
+            };
+        loop {
+            let event = match tokio::time::timeout_at(deadline, rx.recv()).await {
+                Ok(Some(event)) => event,
+                Ok(None) => break,
+                Err(_) => {
+                    if self.is_current(generation) {
+                        session.abort().await;
+                        emit(
+                            "error",
+                            "The AI answer timed out. Ask again to retry.".into(),
+                        );
+                    }
+                    return;
+                }
+            };
             if !self.is_current(generation) {
                 // Superseded: the newer question's run_tier interrupts this turn.
                 break;
             }
             let output = match &event {
-                TurnEvent::TextDelta(delta) => gate.push(delta),
+                TurnEvent::TextDelta(delta) => {
+                    received_delta |= !delta.is_empty();
+                    gate.push(delta)
+                }
+                TurnEvent::Done { text, .. } if !received_delta && !text.is_empty() => {
+                    match gate.push(text) {
+                        GateOutput::Pending => gate.finish(),
+                        output => output,
+                    }
+                }
                 TurnEvent::Done { .. } => gate.finish(),
                 TurnEvent::Error(_) => GateOutput::Pending,
             };
@@ -507,7 +637,11 @@ impl InterviewRuntime {
             match event {
                 TurnEvent::Done { text, .. } => {
                     if !gate.is_suppressed() {
-                        emit("done", text);
+                        if text.trim().is_empty() && !received_delta {
+                            emit("error", "The AI returned an empty answer".into());
+                        } else {
+                            emit("done", text);
+                        }
                     }
                     break;
                 }
@@ -535,10 +669,11 @@ impl InterviewRuntime {
     }
 
     pub async fn shutdown(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
         self.generation.fetch_add(1, Ordering::SeqCst);
-        self.fast.session.interrupt().await;
+        self.fast.session.lock().await.abort().await;
         if let Some(deep) = &self.deep {
-            deep.session.interrupt().await;
+            deep.session.lock().await.abort().await;
         }
     }
 }
@@ -559,9 +694,19 @@ async fn prime(
         }
         Err("Interview session closed while loading the profile".to_string())
     };
-    let (sent, waited) = tokio::join!(send, wait);
-    sent?;
-    waited
+    match tokio::time::timeout(Duration::from_secs(45), async {
+        let (sent, waited) = tokio::join!(send, wait);
+        sent?;
+        waited
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(_) => {
+            session.abort().await;
+            Err("The AI timed out while loading the copilot profile".into())
+        }
+    }
 }
 
 pub fn status_stopped(app: &AppHandle, settings: &AppSettings) {

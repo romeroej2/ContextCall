@@ -58,6 +58,15 @@ pub trait ConversationSession: Send + Sync {
     /// Cancel the in-flight turn, if any. History up to the last completed turn is kept.
     async fn interrupt(&self);
 
+    /// End a stalled turn. A transport can discard a connection that cannot be reused.
+    async fn abort(&self) {
+        self.interrupt().await;
+    }
+
+    fn is_alive(&self) -> bool {
+        true
+    }
+
     /// Model id or alias, for logs and the UI.
     fn model(&self) -> &str;
 }

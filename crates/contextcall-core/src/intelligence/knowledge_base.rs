@@ -260,7 +260,14 @@ fn collect_files_from_path(
     exclude_relative_paths: &[String],
     files: &mut BTreeMap<String, PathBuf>,
 ) {
-    let Ok(metadata) = std::fs::metadata(absolute_path) else {
+    let Ok(relative_path) = absolute_path.strip_prefix(root) else {
+        return;
+    };
+    let relative = normalize_relative_path(relative_path);
+    if !relative.is_empty() && is_excluded_relative_path(&relative, exclude_relative_paths) {
+        return;
+    }
+    let Ok(metadata) = std::fs::symlink_metadata(absolute_path) else {
         return;
     };
 
@@ -280,33 +287,29 @@ fn collect_files_from_path(
         return;
     }
 
-    if !is_indexable_text_file(absolute_path) {
+    if !metadata.is_file() || relative.is_empty() || !is_indexable_text_file(absolute_path) {
         return;
     }
 
-    let Ok(relative_path) = absolute_path.strip_prefix(root) else {
-        return;
-    };
-    let normalized_relative_path = normalize_relative_path(relative_path);
-    if normalized_relative_path.is_empty()
-        || is_excluded_relative_path(&normalized_relative_path, exclude_relative_paths)
-    {
-        return;
-    }
-
-    files.insert(normalized_relative_path, absolute_path.to_path_buf());
+    files.insert(relative, absolute_path.to_path_buf());
 }
 
 fn is_indexable_text_file(path: &Path) -> bool {
     matches!(
-        path.extension().and_then(|value| value.to_str()),
-        Some("md") | Some("txt")
+        path.extension()
+            .and_then(|value| value.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("md" | "markdown" | "txt")
     )
 }
 
 fn is_excluded_relative_path(relative_path: &str, exclude_relative_paths: &[String]) -> bool {
     let components = relative_path.split('/').collect::<Vec<_>>();
-    if components.iter().any(|component| *component == ".obsidian") {
+    if components
+        .iter()
+        .any(|component| component.starts_with('.'))
+    {
         return true;
     }
 

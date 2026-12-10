@@ -7,6 +7,7 @@ interface Props {
   answers: InterviewAnswer[];
   status: InterviewStatus | null;
   isRecording: boolean;
+  consultant: boolean;
 }
 
 const statusColor: Record<InterviewStatus["state"], string> = {
@@ -99,10 +100,12 @@ const AnswerCard = memo(function AnswerCard({
   answer,
   latest,
   deepModel,
+  speakerLabel,
 }: {
   answer: InterviewAnswer;
   latest: boolean;
   deepModel: string | null;
+  speakerLabel: string;
 }) {
   const [showDeep, setShowDeep] = useState(true);
   const waitingFast = !answer.fast && !answer.fastDone;
@@ -120,7 +123,7 @@ const AnswerCard = memo(function AnswerCard({
       }}
     >
       <div style={{ fontSize: typography.sm, color: colors.textSecondary, fontStyle: "italic", marginBottom: spacing[2] }}>
-        {answer.manual ? "You asked: " : "Interviewer: "}
+        {answer.manual ? "You asked: " : `${speakerLabel}: `}
         {answer.question}
       </div>
 
@@ -158,7 +161,7 @@ const AnswerCard = memo(function AnswerCard({
   );
 });
 
-export function InterviewView({ answers, status, isRecording }: Props) {
+export function InterviewView({ answers, status, isRecording, consultant }: Props) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -210,11 +213,8 @@ export function InterviewView({ answers, status, isRecording }: Props) {
               void askNow();
             }
           }}
-          placeholder={
-            isRecording
-              ? "Ask anything (e.g. what's the ORM in Ruby?), or press Answer for what they just said"
-              : "Ask anything — e.g. what's the ORM in Ruby?"
-          }
+          aria-label="Ask the copilot"
+          placeholder={isRecording ? "Type a question or answer the latest one" : "Ask the copilot a question"}
           style={{
             flex: 1,
             fontSize: typography.md,
@@ -250,7 +250,8 @@ export function InterviewView({ answers, status, isRecording }: Props) {
       ) : (
         <div>
           {newestFirst.map((answer, i) => (
-            <AnswerCard key={answer.id} answer={answer} latest={i === 0} deepModel={status?.deepModel ?? null} />
+            <AnswerCard key={answer.id} answer={answer} latest={i === 0} deepModel={status?.deepModel ?? null}
+              speakerLabel={consultant ? "Other speaker" : "Interviewer"} />
           ))}
         </div>
       )}

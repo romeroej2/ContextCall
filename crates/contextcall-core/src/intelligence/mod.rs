@@ -2,6 +2,7 @@ pub mod anthropic_client;
 pub mod claude_client;
 pub mod codex_client;
 pub mod conversation;
+pub mod document_library;
 pub mod embedding_client;
 pub mod interview_engine;
 pub mod knowledge_base;

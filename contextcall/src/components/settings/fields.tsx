@@ -1,7 +1,7 @@
 // Shared field primitives for settings sections (EP0007 / US0029 slice 3).
 // Collapse the repeated label+control+hint markup so section files stay small.
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { colors, typography } from "../../theme";
 import type { SettingsStyles } from "./settingsStyles";
 
@@ -29,10 +29,11 @@ interface LabeledSelectProps {
 }
 
 export function LabeledSelect({ styles, label, value, options, onChange, hint }: LabeledSelectProps) {
+  const id = useId();
   return (
     <div style={styles.fieldWrap}>
-      <label style={styles.labelStyle}>{label}</label>
-      <select value={value} onChange={(e) => onChange(e.target.value)} style={styles.selectStyle}>
+      <label htmlFor={id} style={styles.labelStyle}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} style={styles.selectStyle}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}

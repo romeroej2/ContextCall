@@ -114,13 +114,15 @@ export function NotesView({ sessionId, initialNotes, onNotesChange, isRunning }:
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<string>("notes-chunk", (e) => {
-      setMarkdown((prev) => prev + e.payload);
+    const unlisten = listen<{ sessionId: string; text: string }>("notes-chunk", ({ payload }) => {
+      if (payload.sessionId === sessionId) {
+        setMarkdown((prev) => prev + payload.text);
+      }
     });
     return () => {
       unlisten.then((f) => f());
     };
-  }, []);
+  }, [sessionId]);
 
   useEffect(() => {
     if (!sessionId) {
@@ -182,12 +184,15 @@ export function NotesView({ sessionId, initialNotes, onNotesChange, isRunning }:
 
   const handleGenerate = async () => {
     if (!sessionId) return;
+    let lastUsableMarkdown = markdown;
     setMarkdown("");
     setIsGenerating(true);
     setError(null);
     setShowThoughts(false);
     try {
-      await invoke("generate_notes", { sessionId, templateId: selectedTemplate });
+      const generated = await invoke<string>("generate_notes", { sessionId, templateId: selectedTemplate });
+      lastUsableMarkdown = generated;
+      setMarkdown(generated);
       const persistedNotes = await invoke<EnhancedNotes | null>("load_session_notes", { id: sessionId });
       if (persistedNotes) {
         setMarkdown(persistedNotes.markdown);
@@ -197,6 +202,7 @@ export function NotesView({ sessionId, initialNotes, onNotesChange, isRunning }:
         setSecondsSinceRegen(0);
       }
     } catch (e) {
+      setMarkdown(lastUsableMarkdown);
       setError(String(e));
     } finally {
       setIsGenerating(false);
