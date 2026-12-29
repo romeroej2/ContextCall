@@ -709,6 +709,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn extracts_nested_runtime_files_and_rejects_truncated_archives() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("runtime.zip");
+        let dest = dir.path().join("runtime");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        zip.start_file("bin/runtime.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"fixture").unwrap();
+        drop(zip.finish().unwrap());
+        extract_archive(&archive, &dest).unwrap();
+        assert_eq!(
+            std::fs::read(dest.join("bin/runtime.txt")).unwrap(),
+            b"fixture"
+        );
+
+        let mut bytes = std::fs::read(&archive).unwrap();
+        bytes.truncate(bytes.len() / 2);
+        std::fs::write(&archive, bytes).unwrap();
+        let incomplete = dir.path().join("incomplete");
+        assert!(extract_archive(&archive, &incomplete).is_err());
+        assert!(!incomplete.join("bin/runtime.txt").exists());
+    }
+
+    #[test]
     fn base_url_formats_port() {
         assert_eq!(base_url(8765), "http://127.0.0.1:8765/v1");
     }

@@ -342,18 +342,21 @@ fn terms(text: &str) -> HashSet<String> {
 fn read_office(path: &Path, ext: &str) -> Result<String, Box<dyn std::error::Error>> {
     use quick_xml::events::Event;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(read_limited(path)?))?;
-    let mut members = archive
-        .file_names()
-        .filter(|name| {
-            *name == "word/document.xml" && ext == "docx"
-                || ext == "pptx"
-                    && name
-                        .strip_prefix("ppt/slides/slide")
-                        .and_then(|name| name.strip_suffix(".xml"))
-                        .is_some_and(|name| name.parse::<usize>().is_ok())
-        })
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
+    let mut members = Vec::new();
+    for name in archive.file_names() {
+        let name = name?;
+        let relevant = match ext {
+            "docx" => name == "word/document.xml",
+            "pptx" => name
+                .strip_prefix("ppt/slides/slide")
+                .and_then(|name| name.strip_suffix(".xml"))
+                .is_some_and(|name| name.parse::<usize>().is_ok()),
+            _ => false,
+        };
+        if relevant {
+            members.push(name.into_owned());
+        }
+    }
     members.sort_by_key(|name| {
         name.strip_prefix("ppt/slides/slide")
             .and_then(|name| name.strip_suffix(".xml"))
@@ -432,6 +435,26 @@ mod tests {
         assert!(library
             .describe()
             .starts_with("36 searchable text documents"));
+    }
+
+    #[test]
+    fn reads_only_numbered_slides_in_numeric_order() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("slides.pptx");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        for (name, text) in [
+            ("ppt/slides/slide10.xml", "Ten"),
+            ("ppt/slides/slideNotes.xml", "Excluded"),
+            ("word/document.xml", "Excluded"),
+            ("ppt/slides/slide2.xml", "Two"),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            write!(zip, "<t>{text}</t>").unwrap();
+        }
+        drop(zip.finish().unwrap());
+        assert_eq!(read_office(&path, "pptx").unwrap(), "Two\nTen\n");
     }
 
     #[test]

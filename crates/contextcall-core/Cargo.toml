@@ -2,6 +2,7 @@
 name = "contextcall-core"
 version.workspace = true
 edition = "2021"
+rust-version = "1.89"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -14,7 +15,7 @@ futures = "0.3"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", features = ["json", "stream", "blocking"] }
 base64 = "0.22"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 quick-xml = "0.38"
 flate2 = "1"
 tar = "0.4"
