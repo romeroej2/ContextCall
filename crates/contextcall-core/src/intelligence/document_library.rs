@@ -77,11 +77,17 @@ impl DocumentLibrary {
                         library.skipped += 1;
                         continue;
                     }
+                    // Citation labels use "/" on every platform. File I/O keeps the native path.
                     let relative = path.strip_prefix(&root).unwrap_or(&path);
+                    let label = relative
+                        .iter()
+                        .map(|component| component.to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/");
                     let name = format!(
                         "{}/{}",
                         root.file_name().unwrap_or_default().to_string_lossy(),
-                        relative.display()
+                        label
                     );
                     match Document::read(&path, name) {
                         Some(document) => {
