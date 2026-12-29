@@ -232,6 +232,7 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         }]
     }

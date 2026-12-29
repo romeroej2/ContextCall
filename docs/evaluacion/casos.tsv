@@ -1,0 +1,55 @@
+grupo	objetivo	texto
+breve	1	¿Por qué?
+breve	1	¿Cuánto cuesta?
+breve	1	¿Para cuándo?
+breve	1	¿Quién autoriza?
+breve	1	¿Y después?
+breve	1	¿Puedes repetirlo?
+pedido	1	Nos cuentas un poco de tu experiencia
+pedido	1	Me podrías explicar cómo resolvieron la migración
+pedido	1	Platícame de algún conflicto con un cliente
+pedido	1	A ver si nos puedes compartir el costo estimado
+pedido	1	Qué harías si falla el servicio
+pedido	1	Cuéntame cómo lo resolviste
+silencio	0	Como te decía ya tenemos fecha
+silencio	0	Porque el proveedor no ha contestado
+silencio	0	Que quede claro el acuerdo
+silencio	0	Tienes razón en ese punto
+silencio	0	El contrato ya fue firmado
+silencio	0	Muchas gracias por tu tiempo
+cortes	2	¿Cómo resolverías el problema|si se cae la base de datos?
+cortes	2	Nos interesa saber|cómo harías el rollback
+cortes	2	¿Y si|se pierde la conexión?
+cortes	2	Podrías explicarnos el plan|sin aumentar el costo?
+cortes	0	YO:¿Qué opina el cliente?|Todavía no contesta
+cortes	2	YO:Ya terminamos la prueba|¿Qué falta para el release?
+control	1	Why?
+control	1	What would you change
+control	1	Walk me through the incident
+control	0	Thanks for your time
+control	1	How would you handle a timeout?
+control	0	YO:What is your budget?
+short	1	How much?
+short	1	Who approves?
+short	1	When?
+short	1	What next?
+short	1	Why not?
+short	1	Which team?
+request	1	I'd like you to explain your approach
+request	1	Would you mind describing your solution
+request	1	Please share a time you disagreed
+request	1	Can you walk us through the migration
+request	1	I'm curious how you handled the outage
+request	1	Talk me through your design
+quiet	0	What we need is more time
+quiet	0	How we got here is complicated
+quiet	0	When we started there were three teams
+quiet	0	I appreciate your time
+quiet	0	We already approved the budget
+quiet	0	That's a good question
+split	2	How would you handle this|if the server failed?
+split	2	Can you describe your approach|without adding new infrastructure?
+split	2	We were wondering|how would you address this
+split	2	What if|the service fails?
+split	0	YO:What did they say?|They have not replied
+split	2	YO:We finished testing|What about deployment?

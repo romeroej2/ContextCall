@@ -11,7 +11,7 @@ import { resolveWhisperModel } from "./settingsHelpers";
 import {
   transcriptionLocaleOptions,
   whisperModelOptions,
-  sttProviderOptions,
+  availableSttProviders,
   fluidAudioModelOptions,
   parakeetModelOptions,
   parakeetDeviceOptions,
@@ -69,14 +69,14 @@ export function EnginesSection({
   // FluidAudio runs on CoreML / the Apple Neural Engine, so it is offered on Macs only;
   // its speaker diarization also covers whisper-rs there.
   const isMac = !isWindows && /mac/i.test(navigator.userAgent);
-  const providerOptions = isMac ? sttProviderOptions : sttProviderOptions.filter((o) => o.value !== "fluidaudio");
+  const providerOptions = availableSttProviders(isMac);
   const showDiarization = settings.sttProvider === "parakeet" || (isMac && (settings.sttProvider === "fluidaudio" || settings.sttProvider === "whisper-rs"));
 
   const localeHint =
     settings.sttProvider === "fluidaudio"
       ? settings.transcriptionLocale === "auto"
         ? `ContextCall will use Parakeet (${settings.fluidAudioModel}) on the Neural Engine and detect the language of each segment. Pick a specific language if transcripts drift between languages.`
-        : `ContextCall will use Parakeet (${settings.fluidAudioModel}) on the Neural Engine, held to ${settings.transcriptionLocale}.`
+        : `ContextCall will use Parakeet (${settings.fluidAudioModel}) on the Neural Engine, with a language hint of ${settings.transcriptionLocale}.`
       : settings.sttProvider === "faster-whisper"
       ? `ContextCall will use faster-whisper ${settings.fasterWhisperModel}.`
       : settings.sttProvider === "parakeet"

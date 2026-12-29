@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { colors, typography, spacing, radius } from "../theme";
 import type { AppSettings } from "../types";
-import { sttProviderOptions } from "./settings/settingsOptions";
+import { availableSttProviders } from "./settings/settingsOptions";
 
 interface FirstRunOnboardingProps {
   settings: AppSettings;
@@ -18,14 +18,16 @@ interface FirstRunOnboardingProps {
 }
 
 export function FirstRunOnboarding({ settings, onComplete, onSkip }: FirstRunOnboardingProps) {
+  const sttProviderOptions = availableSttProviders(/mac/i.test(navigator.userAgent));
+  const [micError, setMicError] = useState(false);
   const [micDevices, setMicDevices] = useState<string[]>([]);
   const [mic, setMic] = useState<string>(settings.inputDeviceName ?? "default");
-  const [provider, setProvider] = useState<string>(settings.sttProvider);
+  const [provider, setProvider] = useState<string>(sttProviderOptions.some((o) => o.value === settings.sttProvider) ? settings.sttProvider : "whisper-rs");
 
   useEffect(() => {
     invoke<string[]>("list_mic_devices")
       .then(setMicDevices)
-      .catch(() => setMicDevices([]));
+      .catch(() => setMicError(true));
   }, []);
 
   const finish = (withChoices: boolean) => {
@@ -114,8 +116,9 @@ export function FirstRunOnboarding({ settings, onComplete, onSkip }: FirstRunOnb
         </div>
 
         <div>
-          <label style={label}>Microphone</label>
-          <select style={select} value={mic} onChange={(e) => setMic(e.target.value)}>
+          <label style={label} htmlFor="initial-mic">Microphone</label>
+          {micError && <p role="alert">Could not list microphones. Check microphone permission or use the system default.</p>}
+          <select id="initial-mic" style={select} value={mic} onChange={(e) => setMic(e.target.value)}>
             <option value="default">Default microphone</option>
             {micDevices.map((d) => (
               <option key={d} value={d}>
@@ -126,8 +129,8 @@ export function FirstRunOnboarding({ settings, onComplete, onSkip }: FirstRunOnb
         </div>
 
         <div>
-          <label style={label}>Transcription engine</label>
-          <select style={select} value={provider} onChange={(e) => setProvider(e.target.value)}>
+          <label style={label} htmlFor="initial-engine">Transcription engine</label>
+          <select id="initial-engine" style={select} value={provider} onChange={(e) => setProvider(e.target.value)}>
             {sttProviderOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}

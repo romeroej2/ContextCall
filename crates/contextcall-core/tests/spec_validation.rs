@@ -84,7 +84,10 @@ fn tc422_recorder_merge_averages_and_zero_pads() {
     let samples: Vec<f32> = reader.samples::<f32>().map(|s| s.unwrap()).collect();
     assert_eq!(samples.len(), 2, "merge length is max(mic, sys)");
     assert!((samples[0] - 0.3).abs() < 1e-4, "(0.4+0.2)/2 == 0.3");
-    assert!((samples[1] - 0.2).abs() < 1e-4, "(0.4+0.0)/2 == 0.2 (sys padded)");
+    assert!(
+        (samples[1] - 0.2).abs() < 1e-4,
+        "(0.4+0.0)/2 == 0.2 (sys padded)"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -134,7 +137,10 @@ fn tc224_cosine_known_value() {
     let b = [1.0f32, 1.0];
     let sim = cosine_similarity(&a, &b);
     // 1 / sqrt(2) ≈ 0.70710678
-    assert!((sim - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5, "got {sim}");
+    assert!(
+        (sim - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5,
+        "got {sim}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -174,6 +180,7 @@ fn tc302_build_notes_messages_shape_and_language() {
         kb_hits: None,
         suggestion_decision: None,
         surfaced_suggestion_text: None,
+        continues: false,
         conversation_state_summary: None,
     }];
 
@@ -220,13 +227,22 @@ fn tc310_builtin_templates() {
 /// handles both `/` and `\` separators.
 #[test]
 fn tc320_normalize_relative_folder() {
-    assert_eq!(normalize_relative_folder("a/b"), PathBuf::from("a").join("b"));
-    assert_eq!(normalize_relative_folder("a//b/"), PathBuf::from("a").join("b"));
+    assert_eq!(
+        normalize_relative_folder("a/b"),
+        PathBuf::from("a").join("b")
+    );
+    assert_eq!(
+        normalize_relative_folder("a//b/"),
+        PathBuf::from("a").join("b")
+    );
     assert_eq!(
         normalize_relative_folder("./a/../b"),
         PathBuf::from("a").join("b")
     );
-    assert_eq!(normalize_relative_folder("a\\b"), PathBuf::from("a").join("b"));
+    assert_eq!(
+        normalize_relative_folder("a\\b"),
+        PathBuf::from("a").join("b")
+    );
     assert_eq!(normalize_relative_folder(""), PathBuf::new());
     assert_eq!(normalize_relative_folder("  "), PathBuf::new());
 }

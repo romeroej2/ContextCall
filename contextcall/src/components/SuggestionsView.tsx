@@ -5,9 +5,11 @@ import { colors, radius, spacing, typography } from "../theme";
 import { SuggestionControls } from "./SuggestionControls";
 
 interface Props {
+  sessionId?: string;
   suggestions: Suggestion[];
   isGenerating?: boolean;
   kbConnected?: boolean;
+  consultant?: boolean;
   analysisError?: string | null;
   lastCheckedAt?: string | null;
   lastCheckSurfaced?: boolean | null;
@@ -218,14 +220,32 @@ function BulletRow({ bullet }: { bullet: ParsedBullet }) {
 }
 
 const SuggestionCard = memo(function SuggestionCard({
+  sessionId,
   suggestion,
   isPrimary,
   onDismiss,
 }: {
+  sessionId?: string;
   suggestion: Suggestion;
   isPrimary: boolean;
   onDismiss: () => void;
 }) {
+  const [rating, setRating] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function rate(reason: string) {
+    if (!sessionId || pending) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      await invoke("suggestion_feedback", { sessionId, suggestionId: suggestion.id, reason, helpful: reason === "useful" });
+      setRating(reason);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
   const bullets = useMemo(() => parseBullets(suggestion.text), [suggestion.text]);
   const isSmartQuestion = suggestion.kind === "smart_question";
 
@@ -266,7 +286,8 @@ const SuggestionCard = memo(function SuggestionCard({
             textTransform: "uppercase",
           }}
         >
-          {isSmartQuestion ? "Smart question" : "Talking point"}
+          {isSmartQuestion ? "Smart question" : suggestion.kind === "insight" ? "Insight" : "Talking point"}
+          {" · "}{new Date(suggestion.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
         </div>
 
         <button type="button" onClick={onDismiss} style={dismissButtonStyle}>
@@ -294,46 +315,36 @@ const SuggestionCard = memo(function SuggestionCard({
         )}
       </div>
 
-      {suggestion.kbHits && suggestion.kbHits.length > 0 ? (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: spacing[1],
-            paddingTop: spacing[2],
-            borderTop: `1px solid ${colors.border}`,
-          }}
-        >
-          <span
-            style={{
-              fontSize: typography.xs,
-              color: colors.textMuted,
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.08em",
-            }}
-          >
-            Sources
-          </span>
-          <span style={{ fontSize: typography.sm, color: colors.textSecondary, lineHeight: 1.5 }}>
-            {suggestion.kbHits
-              .slice(0, 3)
-              .map((hit) =>
-                hit.headerContext ? `${hit.sourceFile}#${hit.headerContext}` : hit.sourceFile,
-              )
-              .join(" . ")}
-            {suggestion.kbHits.length > 3 ? ` +${suggestion.kbHits.length - 3} more` : ""}
-          </span>
-        </div>
-      ) : null}
+      {suggestion.kbHits.slice(0, 3).map((hit) => (
+        <details key={hit.id} style={{ fontSize: 12, color: colors.textSecondary, overflowWrap: "anywhere" }}>
+          <summary style={{ cursor: "pointer", color: colors.accent, fontWeight: 600 }}>
+            {suggestion.kind === "insight" ? "Verified quote" : "Source"} · {hit.sourceFile}
+            {hit.headerContext && " · " + hit.headerContext}
+          </summary>
+          <blockquote style={{ margin: "8px 0", paddingLeft: 12, borderLeft: "2px solid " + colors.accent }}>{hit.text}</blockquote>
+        </details>
+      ))}
+      {sessionId && <div role="group" aria-label="Rate this suggestion" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {["useful", "late", "wrong", "repeated"].map((reason) => (
+          <button key={reason} type="button" disabled={pending} aria-pressed={rating === reason}
+            onClick={() => void rate(reason)}
+            style={{ cursor: "pointer", border: "1px solid " + colors.border, background: rating === reason ? colors.accentMuted : colors.surface,
+              color: colors.text, borderRadius: 10, padding: "6px 10px", fontSize: 12 }}>
+            {reason[0].toUpperCase() + reason.slice(1)}
+          </button>
+        ))}
+        {failed && <span role="alert">Could not save. Try again.</span>}
+      </div>}
     </article>
   );
 });
 
 export function SuggestionsView({
+  sessionId,
   suggestions,
   isGenerating = false,
   kbConnected = false,
+  consultant = false,
   analysisError = null,
   lastCheckedAt = null,
   lastCheckSurfaced = null,
@@ -348,9 +359,10 @@ export function SuggestionsView({
   const handleInjectTest = async () => {
     const fake: { id: string; kind: Suggestion["kind"]; text: string; kbHits: KBResult[] } = {
       id: crypto.randomUUID(),
-      kind: "smart_question",
-      text:
-        "- Have you covered the decision timeline?\n> Knowing urgency helps you steer the next question.",
+      kind: consultant ? "insight" : "smart_question",
+      text: consultant
+        ? "Assign a rollback owner before locking the launch date."
+        : "- Have you covered the decision timeline?\n> Knowing urgency helps you steer the next question.",
       kbHits: [],
     };
     onInjectTest?.(fake);
@@ -369,6 +381,7 @@ export function SuggestionsView({
       <div style={{ display: "flex", flexDirection: "column", gap: spacing[3], padding: spacing[3] }}>
         {onSuggestionsEnabledChange && onSuggestionIntervalChange ? (
           <SuggestionControls
+            consultant={consultant}
             suggestionsEnabled={suggestionsEnabled}
             suggestionIntervalSeconds={suggestionIntervalSeconds}
             onSuggestionsEnabledChange={onSuggestionsEnabledChange}
@@ -399,9 +412,9 @@ export function SuggestionsView({
                 ? `Last analysis ${formatRelativeTime(lastCheckedAt)}${lastCheckSurfaced ? " and it surfaced a suggestion." : "."}`
                 : "Waiting for first analysis"}
           </span>
-          <button type="button" onClick={() => void handleInjectTest()} style={dismissButtonStyle}>
+          {!sessionId && <button type="button" onClick={() => void handleInjectTest()} style={dismissButtonStyle}>
             Test overlay
-          </button>
+          </button>}
         </div>
 
         {analysisError && !isGenerating && (
@@ -412,8 +425,9 @@ export function SuggestionsView({
 
         {suggestions.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", gap: spacing[3] }}>
-            {suggestions.map((suggestion, index) => (
+            {[...suggestions].reverse().map((suggestion, index) => (
               <SuggestionCard
+                sessionId={sessionId}
                 key={suggestion.id}
                 suggestion={suggestion}
                 isPrimary={index === 0}
@@ -421,6 +435,10 @@ export function SuggestionsView({
               />
             ))}
           </div>
+        ) : consultant ? (
+          <p style={{ margin: 0, color: colors.textSecondary, padding: spacing[3] }}>
+            Insights appear here when the live discussion reveals a useful risk, decision, or next step.
+          </p>
         ) : (
           <EmptyState
             kbConnected={kbConnected}

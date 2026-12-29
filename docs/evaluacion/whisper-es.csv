@@ -1,0 +1,25 @@
+modelo,pista,voz,grupo,segundos,ms,errores,palabras,referencia,texto
+whisper-base,es,Paulina,breve,0.743,0.83,2,2,¿Por qué?,
+whisper-base,es,Paulina,breve,1.087,297.84,1,2,¿Cuánto cuesta?,cuanto cuesta.
+whisper-base,es,Paulina,breve,1.149,263.83,2,2,¿Quién autoriza?,y una autoriza.
+whisper-base,es,Paulina,breve,0.987,0.64,2,2,¿Para cuándo?,
+whisper-base,es,Paulina,negocio,2.632,264.37,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+whisper-base,es,Paulina,negocio,3.26,283.97,3,10,El monto bajó de quince a trece millones de pesos.,el monto bajo de 15 a 13 millones de pesos.
+whisper-base,es,Paulina,negocio,3.248,275.76,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+whisper-base,es,Paulina,negocio,3.397,278.14,2,7,Me podrías explicar cómo resolvieron la migración.,me podría se explicar cómo resolvieron la migración.
+whisper-base,es,Paulina,negocio,3.062,259.01,0,8,El proveedor todavía no ha firmado el contrato.,el proveedor todavía no ha firmado el contrato.
+whisper-base,es,Paulina,mixto,3.085,271.93,2,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rol vacantes del release.
+whisper-base,es,Paulina,mixto,3.109,284.31,2,8,El equipo de backend está revisando el pipeline.,el equipo de Vajénf le está revisando el pipeline.
+whisper-base,es,Paulina,mixto,3.971,294.77,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,Podemos mover el sprint al viernes sin afectar el presupuesto.
+whisper-base,es,Mónica,breve,0.549,0.62,2,2,¿Por qué?,
+whisper-base,es,Mónica,breve,0.921,0.57,2,2,¿Cuánto cuesta?,
+whisper-base,es,Mónica,breve,1.002,0.54,2,2,¿Quién autoriza?,
+whisper-base,es,Mónica,breve,0.758,0.53,2,2,¿Para cuándo?,
+whisper-base,es,Mónica,negocio,2.11,339.55,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+whisper-base,es,Mónica,negocio,2.678,399.08,3,10,El monto bajó de quince a trece millones de pesos.,El monto bajo de 15 a 13 millones de pesos.
+whisper-base,es,Mónica,negocio,2.573,520.59,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+whisper-base,es,Mónica,negocio,2.863,446.67,0,7,Me podrías explicar cómo resolvieron la migración.,Me podrías explicar cómo resolvieron la migración.
+whisper-base,es,Mónica,negocio,2.411,268.2,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+whisper-base,es,Mónica,mixto,2.526,272.26,3,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rol vacantes del Rilis.
+whisper-base,es,Mónica,mixto,2.492,421.01,1,8,El equipo de backend está revisando el pipeline.,El equipo de Vajén está revisando el pipeline.
+whisper-base,es,Mónica,mixto,3.161,647.58,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?

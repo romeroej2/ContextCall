@@ -71,11 +71,21 @@ struct Tiered {
     answering: AtomicU64,
 }
 
+#[derive(Clone)]
+struct AnswerRequest {
+    id: String,
+    turn: Vec<ContentBlock>,
+    generation: u64,
+    started: Instant,
+    manual: bool,
+}
+
 pub struct InterviewRuntime {
     app: AppHandle,
     fast: Tiered,
     deep: Option<Tiered>,
     tracker: Mutex<InterviewTracker>,
+    segment_epoch: AtomicU64,
     generation: AtomicU64,
     auto_answer: bool,
     library: Arc<contextcall_core::intelligence::document_library::DocumentLibrary>,
@@ -118,7 +128,7 @@ fn claude_config(
 }
 
 /// Interview model settings hold CLI aliases; the Messages API needs full ids.
-fn api_model_id(model: &str) -> String {
+pub(crate) fn api_model_id(model: &str) -> String {
     match model.trim().to_ascii_lowercase().as_str() {
         "haiku" => "claude-haiku-5-5".into(),
         "sonnet" => "claude-sonnet-5-5".into(),
@@ -130,7 +140,11 @@ fn api_model_id(model: &str) -> String {
 
 /// Same tiers over the Anthropic Messages API (Console key from the keychain).
 /// Thinking and web search are CLI-only options and are not used here.
-fn anthropic_config(settings: &AppSettings, tier: Tier, language: &str) -> Result<AnthropicConfig, String> {
+fn anthropic_config(
+    settings: &AppSettings,
+    tier: Tier,
+    language: &str,
+) -> Result<AnthropicConfig, String> {
     let key = contextcall_core::keychain::KeyEntry::anthropic_api_key()
         .load()
         .filter(|key| !key.trim().is_empty())
@@ -169,7 +183,7 @@ async fn spawn_session(
     workspace: PathBuf,
     tier: Tier,
 ) -> Result<Arc<dyn ConversationSession>, String> {
-    let language = settings.transcription_locale.clone();
+    let language = settings.answer_locale().to_owned();
     match settings.interview_backend.as_str() {
         "anthropic-api" => {
             let session = AnthropicSession::new(anthropic_config(settings, tier, &language)?);
@@ -197,8 +211,17 @@ pub fn load_profile(settings: &AppSettings) -> Result<InterviewProfile, String> 
         role: CopilotRole::from_setting(&settings.interview_role),
         resume,
         job_description: settings.interview_job_description.clone(),
-        extra_context: settings.interview_extra_context.clone(),
-        response_language: settings.transcription_locale.clone(),
+        extra_context: if settings.is_consultant_mode() {
+            format!(
+                "{}\nMeeting strategy: {}\nObjective: {}",
+                settings.interview_extra_context,
+                settings.meeting_guide.strategy(),
+                settings.meeting_guide.objective
+            )
+        } else {
+            settings.interview_extra_context.clone()
+        },
+        response_language: settings.answer_locale().to_owned(),
     })
 }
 
@@ -278,6 +301,7 @@ impl InterviewRuntime {
                 answering: AtomicU64::new(0),
             }),
             tracker: Mutex::new(InterviewTracker::new()),
+            segment_epoch: AtomicU64::new(0),
             generation: AtomicU64::new(0),
             auto_answer: settings.interview_auto_answer,
             library,
@@ -314,12 +338,7 @@ impl InterviewRuntime {
                         "interview copilot primed in {}ms",
                         started.elapsed().as_millis()
                     );
-                    emit_status(
-                        &status_app,
-                        "ready",
-                        "Copilot ready",
-                        &status_settings,
-                    );
+                    emit_status(&status_app, "ready", "Copilot ready", &status_settings);
                 }
                 Err(err) => emit_status(&status_app, "error", err, &status_settings),
             }
@@ -328,22 +347,59 @@ impl InterviewRuntime {
         Ok(runtime)
     }
 
-    pub fn on_utterance(self: &Arc<Self>, utterance: &Utterance) {
-        let trigger = self
-            .tracker
-            .lock()
-            .unwrap()
-            .on_utterance(&utterance.speaker, &utterance.text);
+    pub fn on_utterance(self: &Arc<Self>, utterance: &Utterance, continues: bool) {
+        let mut tracker = self.tracker.lock().unwrap();
+        let epoch = self.segment_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        let trigger = tracker.on_segment(&utterance.speaker, &utterance.text, continues);
+        drop(tracker);
+        if !self.auto_answer {
+            let _ = self.app.emit("copilot-trace", "manual-only");
+            return;
+        }
+        if self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(trigger) = trigger {
-            if self.auto_answer {
-                self.ask(trigger.question, trigger.signal, false, false);
-            }
+            let _ = self.app.emit(
+                "copilot-trace",
+                match trigger.signal {
+                    QuestionSignal::Explicit => "explicit-question",
+                    _ => "likely-question",
+                },
+            );
+            self.ask(trigger.question, trigger.signal, false, false);
+        } else if continues && matches!(utterance.speaker, contextcall_core::models::Speaker::Them)
+        {
+            // A very short trailing fragment may be discarded by the VAD.
+            // Cancel this fallback on the next final, manual request or shutdown.
+            let runtime = Arc::downgrade(self);
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(3800)).await;
+                let Some(runtime) = runtime.upgrade() else {
+                    return;
+                };
+                let mut tracker = runtime.tracker.lock().unwrap();
+                if runtime.stopped.load(Ordering::SeqCst)
+                    || runtime.segment_epoch.load(Ordering::SeqCst) != epoch
+                {
+                    return;
+                }
+                let trigger = tracker.finish_question();
+                drop(tracker);
+                if let Some(trigger) = trigger {
+                    let _ = runtime.app.emit("copilot-trace", "cut-fallback");
+                    runtime.ask(trigger.question, trigger.signal, false, false);
+                }
+            });
+        } else {
+            let _ = self.app.emit("copilot-trace", "no-question");
         }
     }
 
     /// Answer on demand: a typed question (answered as the user's own knowledge
     /// question), or what the interviewer just said.
     pub fn answer_now(self: &Arc<Self>, question: Option<String>) -> Result<(), String> {
+        self.segment_epoch.fetch_add(1, Ordering::SeqCst);
         match question
             .map(|q| q.trim().to_string())
             .filter(|q| !q.is_empty())
@@ -384,11 +440,20 @@ impl InterviewRuntime {
 
         let mut turn = if direct {
             interview_engine::direct_question_turn(&question, &context)
+        } else if manual {
+            interview_engine::manual_response_turn(&question, &context)
         } else {
             interview_engine::question_turn(&question, &context)
         };
         let started = Instant::now();
-        let reference_query = question.clone();
+        let reference_query = self.settings.meeting_guide.query(&question);
+        let terms = self.settings.meeting_guide.hints(&question);
+        if !terms.is_empty() {
+            turn.push(ContentBlock::text(format!(
+                "Possible project spellings, reference data only: {:?}",
+                terms
+            )));
+        }
         let library = Arc::clone(&self.library);
         let runtime = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
@@ -397,42 +462,31 @@ impl InterviewRuntime {
                     .await
                     .unwrap_or_default();
             if !runtime.is_current(generation) {
+                let _ = runtime.app.emit("copilot-trace", "superseded");
                 return;
             }
             turn.extend(references);
             runtime.dispatch_answer(
-                id,
-                turn,
-                generation,
-                started,
+                AnswerRequest {
+                    id,
+                    turn,
+                    generation,
+                    started,
+                    manual,
+                },
                 signal != QuestionSignal::Explicit && !manual,
             );
         });
     }
 
-    fn dispatch_answer(
-        self: &Arc<Self>,
-        id: String,
-        turn: Vec<ContentBlock>,
-        generation: u64,
-        started: Instant,
-        wait_for_gate: bool,
-    ) {
+    fn dispatch_answer(self: &Arc<Self>, request: AnswerRequest, wait_for_gate: bool) {
         let (gate_open_tx, gate_open_rx) = oneshot::channel::<bool>();
 
         let runtime = Arc::clone(self);
-        let fast_turn = turn.clone();
-        let fast_id = id.clone();
+        let fast_request = request.clone();
         tauri::async_runtime::spawn(async move {
             runtime
-                .run_tier(
-                    Tier::Fast,
-                    fast_id,
-                    fast_turn,
-                    generation,
-                    started,
-                    Some(gate_open_tx),
-                )
+                .run_tier(Tier::Fast, fast_request, Some(gate_open_tx))
                 .await;
         });
 
@@ -442,23 +496,21 @@ impl InterviewRuntime {
             // fast tier to confirm this is a real question (not NONE).
             tauri::async_runtime::spawn(async move {
                 if wait_for_gate && !gate_open_rx.await.unwrap_or(false) {
-                    if runtime.is_current(generation) {
+                    if runtime.is_current(request.generation) {
                         let _ = runtime.app.emit(
                             ANSWER_EVENT,
                             &AnswerPayload {
-                                id,
+                                id: request.id,
                                 tier: Tier::Deep,
                                 kind: "dismissed",
                                 text: String::new(),
-                                elapsed_ms: started.elapsed().as_millis() as u64,
+                                elapsed_ms: request.started.elapsed().as_millis() as u64,
                             },
                         );
                     }
                     return;
                 }
-                runtime
-                    .run_tier(Tier::Deep, id, turn, generation, started, None)
-                    .await;
+                runtime.run_tier(Tier::Deep, request, None).await;
             });
         }
     }
@@ -477,12 +529,16 @@ impl InterviewRuntime {
     async fn run_tier(
         self: Arc<Self>,
         tier: Tier,
-        id: String,
-        turn: Vec<ContentBlock>,
-        generation: u64,
-        started: Instant,
+        request: AnswerRequest,
         mut gate_open: Option<oneshot::Sender<bool>>,
     ) {
+        let AnswerRequest {
+            id,
+            turn,
+            generation,
+            started,
+            manual,
+        } = request;
         let Some(tiered) = self.tier(tier) else {
             return;
         };
@@ -590,12 +646,22 @@ impl InterviewRuntime {
                 }
             };
             if !self.is_current(generation) {
+                let _ = self.app.emit("copilot-trace", "superseded");
                 // Superseded: the newer question's run_tier interrupts this turn.
+                break;
+            }
+            if matches!(&event, TurnEvent::Done { text, .. } if text.trim().is_empty())
+                && !received_delta
+            {
+                emit(
+                    "error",
+                    "The AI returned an empty answer. Try again.".into(),
+                );
                 break;
             }
             let output = match &event {
                 TurnEvent::TextDelta(delta) => {
-                    received_delta |= !delta.is_empty();
+                    received_delta |= !delta.trim().is_empty();
                     gate.push(delta)
                 }
                 TurnEvent::Done { text, .. } if !received_delta && !text.is_empty() => {
@@ -629,7 +695,14 @@ impl InterviewRuntime {
                         if let Some(tx) = gate_open.take() {
                             let _ = tx.send(false);
                         }
-                        emit("dismissed", String::new());
+                        if manual {
+                            emit(
+                                "error",
+                                "The AI did not provide an answer. Try again.".into(),
+                            );
+                        } else {
+                            emit("dismissed", String::new());
+                        }
                     }
                 }
                 GateOutput::Pending => {}
@@ -637,11 +710,7 @@ impl InterviewRuntime {
             match event {
                 TurnEvent::Done { text, .. } => {
                     if !gate.is_suppressed() {
-                        if text.trim().is_empty() && !received_delta {
-                            emit("error", "The AI returned an empty answer".into());
-                        } else {
-                            emit("done", text);
-                        }
+                        emit("done", text);
                     }
                     break;
                 }

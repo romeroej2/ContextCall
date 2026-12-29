@@ -161,6 +161,7 @@ export function CompanionShell({
 
           <section
             style={{
+              position: "relative",
               flex: 1,
               minHeight: 0,
               display: "flex",
@@ -174,112 +175,117 @@ export function CompanionShell({
               WebkitBackdropFilter: "blur(18px)",
             }}
           >
-            {transcriptPanel}
-          </section>
-        </main>
+            <div inert={drawerOpen} style={{ display: "flex", flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column" }}>
+              {transcriptPanel}
+            </div>
 
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            pointerEvents: drawerOpen ? "auto" : "none",
-            zIndex: 3,
-          }}
-        >
-          <div
-            onClick={onCloseDrawer}
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: drawerOpen ? "rgba(17, 19, 19, 0.14)" : "rgba(17, 19, 19, 0)",
-              transition: "background 0.24s ease",
-            }}
-          >
-          </div>
-
-          <section
-            style={{
-              position: "absolute",
-              top: spacing[3],
-              right: spacing[3],
-              bottom: spacing[3],
-              width: "min(440px, calc(100vw - 24px))",
-              maxWidth: "100%",
-              display: "flex",
-              flexDirection: "column",
-              borderRadius: 28,
-              border: `1px solid ${colors.border}`,
-              background: "rgba(255, 255, 255, 0.96)",
-              boxShadow: "0 28px 60px rgba(26, 24, 22, 0.16)",
-              overflow: "hidden",
-              transform: drawerOpen ? "translateX(0)" : "translateX(calc(100% + 20px))",
-              transition: "transform 0.28s ease",
-              backdropFilter: "blur(22px)",
-              WebkitBackdropFilter: "blur(22px)",
-            }}
-          >
             <div
+              inert={!drawerOpen}
               style={{
-                display: "flex",
-                alignItems: "flex-start",
-                justifyContent: "space-between",
-                gap: spacing[3],
-                padding: `${spacing[3]}px ${spacing[4]}px`,
-                borderBottom: `1px solid ${colors.border}`,
-                background:
-                  `linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 243, 240, 0.88) 100%)`,
+                position: "absolute",
+                inset: 0,
+                overflow: "clip",
+                visibility: drawerOpen ? "visible" : "hidden",
+                pointerEvents: drawerOpen ? "auto" : "none",
+                zIndex: 3,
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column", gap: spacing[1] }}>
-                <span
-                  style={{
-                    fontSize: typography.xs,
-                    color: colors.textMuted,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.1em",
-                    fontWeight: 700,
-                  }}
-                >
-                  Workspace
-                </span>
-                <div style={{ fontSize: typography["2xl"], color: colors.text, fontWeight: 700 }}>
-                  {drawerTitle}
-                </div>
-                {drawerSubtitle ? (
-                  <p style={{ margin: 0, color: colors.textSecondary, fontSize: typography.sm, lineHeight: 1.5 }}>
-                    {drawerSubtitle}
-                  </p>
-                ) : null}
-              </div>
-
-              <button
-                type="button"
+              <div
                 onClick={onCloseDrawer}
-                aria-label="Close drawer"
                 style={{
-                  width: 34,
-                  height: 34,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: radius.full,
-                  border: `1px solid ${colors.border}`,
-                  background: colors.surface,
-                  color: colors.textSecondary,
-                  cursor: "pointer",
-                  fontSize: 18,
-                  flexShrink: 0,
+                  position: "absolute",
+                  inset: 0,
+                  background: drawerOpen ? "rgba(17, 19, 19, 0.14)" : "rgba(17, 19, 19, 0)",
+                  transition: "background 0.24s ease",
                 }}
               >
-                x
-              </button>
-            </div>
+              </div>
 
-            <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-              {drawerContent}
+              <section
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  width: "min(440px, calc(100vw - 24px))",
+                  maxWidth: "100%",
+                  display: "flex",
+                  flexDirection: "column",
+                  borderRadius: 28,
+                  border: `1px solid ${colors.border}`,
+                  background: "rgba(255, 255, 255, 0.96)",
+                  boxShadow: "0 28px 60px rgba(26, 24, 22, 0.16)",
+                  overflow: "hidden",
+                  transform: drawerOpen ? "translateX(0)" : "translateX(calc(100% + 20px))",
+                  transition: "transform 0.28s ease",
+                  backdropFilter: "blur(22px)",
+                  WebkitBackdropFilter: "blur(22px)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: spacing[3],
+                    padding: `${spacing[3]}px ${spacing[4]}px`,
+                    borderBottom: `1px solid ${colors.border}`,
+                    background:
+                      `linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 243, 240, 0.88) 100%)`,
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: spacing[1] }}>
+                    <span
+                      style={{
+                        fontSize: typography.xs,
+                        color: colors.textMuted,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.1em",
+                        fontWeight: 700,
+                      }}
+                    >
+                      Workspace
+                    </span>
+                    <div style={{ fontSize: typography["2xl"], color: colors.text, fontWeight: 700 }}>
+                      {drawerTitle}
+                    </div>
+                    {drawerSubtitle ? (
+                      <p style={{ margin: 0, color: colors.textSecondary, fontSize: typography.sm, lineHeight: 1.5 }}>
+                        {drawerSubtitle}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onCloseDrawer}
+                    aria-label="Close drawer"
+                    style={{
+                      width: 34,
+                      height: 34,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: radius.full,
+                      border: `1px solid ${colors.border}`,
+                      background: colors.surface,
+                      color: colors.textSecondary,
+                      cursor: "pointer",
+                      fontSize: 18,
+                      flexShrink: 0,
+                    }}
+                  >
+                    x
+                  </button>
+                </div>
+
+                <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+                  {drawerContent}
+                </div>
+              </section>
             </div>
           </section>
-        </div>
+        </main>
       </div>
 
       <nav

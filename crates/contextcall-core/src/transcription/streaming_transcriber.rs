@@ -3,7 +3,7 @@ use futures::Stream;
 use std::sync::mpsc;
 use std::sync::{atomic::AtomicBool, Arc};
 
-pub type OnFinal = Box<dyn Fn(String, Option<String>) + Send + 'static>;
+pub type OnFinal = Box<dyn Fn(String, Option<String>, bool) + Send + 'static>;
 pub type OnVolatile = Box<dyn Fn(String) + Send + 'static>;
 /// Corrected speaker IDs for earlier finals: (final's 0-based position among the
 /// finals this transcriber tagged, new "speaker_N").
@@ -144,7 +144,8 @@ impl SpeakerTagger {
         if self.window.recluster_due() {
             self.window.recluster(|| worker.recluster(), relabel);
         }
-        self.window.tag(samples, continues, |audio| worker.speaker_id(audio))
+        self.window
+            .tag(samples, continues, |audio| worker.speaker_id(audio))
     }
 
     fn finish(&mut self, relabel: Option<&OnSpeakerRelabel>) {
@@ -234,7 +235,10 @@ impl SpeakerWindow {
                 None if index.is_none() => previous.clone().or_else(|| shown.clone()),
                 None => shown.clone(),
             };
-            if let Some(label) = label.as_ref().filter(|label| shown.as_ref() != Some(*label)) {
+            if let Some(label) = label
+                .as_ref()
+                .filter(|label| shown.as_ref() != Some(*label))
+            {
                 changes.push((position, label.clone()));
                 *shown = Some(label.clone());
             }
@@ -242,7 +246,10 @@ impl SpeakerWindow {
         }
         self.last_speaker_id = previous.or(self.last_speaker_id.take());
         if !changes.is_empty() {
-            log::info!("[diarization] recluster relabelled {} segment(s)", changes.len());
+            log::info!(
+                "[diarization] recluster relabelled {} segment(s)",
+                changes.len()
+            );
             if let Some(relabel) = relabel {
                 relabel(changes);
             }
@@ -442,7 +449,7 @@ impl StreamingTranscriber {
                                         "[transcriber] {}",
                                         text.chars().take(80).collect::<String>()
                                     );
-                                    on_final(text, tag_speaker(&samples, continues));
+                                    on_final(text, tag_speaker(&samples, continues), continues);
                                 }
                             }
                         }
@@ -463,7 +470,7 @@ impl StreamingTranscriber {
                                             "[transcriber] {}",
                                             text.chars().take(80).collect::<String>()
                                         );
-                                        on_final(text, tag_speaker(&samples, continues));
+                                        on_final(text, tag_speaker(&samples, continues), continues);
                                     }
                                     Ok(_) => {
                                         if let Some(ref on_progress) = progress_for_backend {
@@ -521,7 +528,7 @@ impl StreamingTranscriber {
                             // is too short for a reliable embedding (avoids "Speaker A").
                             let mut last_speaker_id: Option<String> = None;
 
-                            for Segment { samples, .. } in seg_rx.iter() {
+                            for Segment { samples, continues } in seg_rx.iter() {
                                 if diarization_enabled {
                                     diarization_buf.extend_from_slice(&samples);
                                     if diarization_buf.len() > DIARIZATION_BUF_SAMPLES {
@@ -556,7 +563,7 @@ impl StreamingTranscriber {
                                         } else {
                                             None
                                         };
-                                        on_final(text, speaker_id);
+                                        on_final(text, speaker_id, continues);
                                     }
                                     Ok(_) => {
                                         if let Some(ref on_progress) = progress_for_backend {
@@ -615,7 +622,7 @@ impl StreamingTranscriber {
                                             "[transcriber] {}",
                                             text.chars().take(80).collect::<String>()
                                         );
-                                        on_final(text, tag_speaker(&samples, continues));
+                                        on_final(text, tag_speaker(&samples, continues), continues);
                                     }
                                     Ok(_) => {
                                         if let Some(ref on_progress) = progress_for_backend {
@@ -664,7 +671,7 @@ impl StreamingTranscriber {
                                             "[transcriber] {}",
                                             text.chars().take(80).collect::<String>()
                                         );
-                                        on_final(text, tag_speaker(&samples, continues));
+                                        on_final(text, tag_speaker(&samples, continues), continues);
                                     }
                                     Ok(_) => {
                                         if let Some(ref on_progress) = progress_for_backend {
@@ -704,7 +711,7 @@ impl StreamingTranscriber {
                                     "[transcriber] {}",
                                     text.chars().take(80).collect::<String>()
                                 );
-                                on_final(text, tag_speaker(&samples, continues));
+                                on_final(text, tag_speaker(&samples, continues), continues);
                             }
                             Ok(_) => {
                                 if let Some(ref on_progress) = progress_for_backend {
@@ -757,13 +764,12 @@ impl StreamingTranscriber {
                                             speaker_relabel.as_ref(),
                                         );
                                     }
-                                    window.tag(&samples, continues, |audio| {
-                                        worker.speaker_id(audio)
-                                    })
+                                    window
+                                        .tag(&samples, continues, |audio| worker.speaker_id(audio))
                                 } else {
                                     None
                                 };
-                                on_final(text, speaker_id);
+                                on_final(text, speaker_id, continues);
                             }
                             Ok(_) => {
                                 if let Some(ref on_progress) = progress_for_backend {
@@ -924,7 +930,7 @@ mod tests {
     #[tokio::test]
     async fn silence_produces_no_transcription() {
         let (tx, rx) = std::sync::mpsc::channel();
-        let on_final = move |text: String, _speaker_id: Option<String>| {
+        let on_final = move |text: String, _speaker_id: Option<String>, _: bool| {
             tx.send(text).ok();
         };
         let transcriber = StreamingTranscriber::new_passthrough(Box::new(on_final));
@@ -937,7 +943,7 @@ mod tests {
     async fn parakeet_passthrough_speaker_id_is_none() {
         // Passthrough backend always passes None as speaker_id
         let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
-        let on_final = Box::new(move |_text: String, speaker_id: Option<String>| {
+        let on_final = Box::new(move |_text: String, speaker_id: Option<String>, _: bool| {
             tx.send(speaker_id).ok();
         });
         // Passthrough mode is used in tests — it won't produce transcriptions
@@ -952,7 +958,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
         let calls: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let calls_clone = Arc::clone(&calls);
-        let on_final = Box::new(|_text: String, _speaker_id: Option<String>| {});
+        let on_final = Box::new(|_text: String, _speaker_id: Option<String>, _: bool| {});
         let on_volatile = Box::new(move |text: String| {
             calls_clone.lock().unwrap().push(text);
         });
@@ -973,7 +979,7 @@ mod tests {
     async fn short_noise_burst_does_not_capture_segment() {
         let captured = Arc::new(AtomicUsize::new(0));
         let captured_clone = Arc::clone(&captured);
-        let on_final = Box::new(|_text: String, _speaker_id: Option<String>| {});
+        let on_final = Box::new(|_text: String, _speaker_id: Option<String>, _: bool| {});
         let on_progress = Arc::new(move |progress: SegmentProgress| {
             if matches!(progress, SegmentProgress::Captured) {
                 captured_clone.fetch_add(1, Ordering::Relaxed);
@@ -1004,7 +1010,7 @@ mod tests {
     async fn sustained_speech_still_captures_segment() {
         let captured = Arc::new(AtomicUsize::new(0));
         let captured_clone = Arc::clone(&captured);
-        let on_final = Box::new(|_text: String, _speaker_id: Option<String>| {});
+        let on_final = Box::new(|_text: String, _speaker_id: Option<String>, _: bool| {});
         let on_progress = Arc::new(move |progress: SegmentProgress| {
             if matches!(progress, SegmentProgress::Captured) {
                 captured_clone.fetch_add(1, Ordering::Relaxed);
@@ -1032,7 +1038,7 @@ mod tests {
                 captured_clone.fetch_add(1, Ordering::Relaxed);
             }
         });
-        let transcriber = StreamingTranscriber::new_passthrough(Box::new(|_, _| {}))
+        let transcriber = StreamingTranscriber::new_passthrough(Box::new(|_, _, _| {}))
             .with_progress(on_progress)
             .with_stop_signal(stop)
             .with_cancel_on_stop(true);
@@ -1081,7 +1087,10 @@ mod tests {
     #[test]
     fn speaker_window_falls_back_to_last_confirmed_speaker() {
         let mut window = SpeakerWindow::default();
-        assert_eq!(window.tag(&[0.0; 10], false, |_| Ok(SpeakerMatch::default())), None);
+        assert_eq!(
+            window.tag(&[0.0; 10], false, |_| Ok(SpeakerMatch::default())),
+            None
+        );
         assert_eq!(
             window.tag(&[0.0; 10], false, |_| found("speaker_2", 0)),
             Some("speaker_2".into())
@@ -1154,8 +1163,19 @@ mod tests {
             diarization_enabled: false,
         };
         let started = std::time::Instant::now();
-        let on_final = Box::new(move |text: String, _: Option<String>| {
-            println!("[{:5.1}s] {text}", started.elapsed().as_secs_f64());
+        let mut_tracker =
+            std::sync::Mutex::new(crate::intelligence::interview_engine::InterviewTracker::new());
+        let on_final = Box::new(move |text: String, _: Option<String>, continues: bool| {
+            let trigger = mut_tracker.lock().unwrap().on_segment(
+                &crate::models::Speaker::Them,
+                &text,
+                continues,
+            );
+            println!(
+                "[{:5.1}s] continues={continues} trigger={:?} {text}",
+                started.elapsed().as_secs_f64(),
+                trigger.map(|t| t.signal)
+            );
         });
         let chunks: Vec<Vec<f32>> = samples.chunks(1600).map(|c| c.to_vec()).collect();
         let paced = stream::unfold(chunks.into_iter(), |mut it| async move {

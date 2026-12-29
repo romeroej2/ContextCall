@@ -11,9 +11,10 @@ import { TranscriptView } from "./TranscriptView";
 
 interface TranscriptWorkspaceProps {
   currentSessionId?: string;
+  isRecording: boolean;
 }
 
-export function TranscriptWorkspace({ currentSessionId }: TranscriptWorkspaceProps) {
+export function TranscriptWorkspace({ currentSessionId, isRecording }: TranscriptWorkspaceProps) {
   const utterances = useLiveSessionStore((state) => state.utterances);
   const volatileYouText = useLiveSessionStore((state) => state.volatileYouText);
   const volatileThemText = useLiveSessionStore((state) => state.volatileThemText);
@@ -123,10 +124,8 @@ export function TranscriptWorkspace({ currentSessionId }: TranscriptWorkspacePro
             </div>
             <span style={{ fontSize: typography.sm, color: colors.textSecondary }}>
               {utterances.length > 0
-                ? `${utterances.length} saved lines${
-                    currentSessionId ? ` in session ${currentSessionId.slice(0, 8)}` : ""
-                  }`
-                : "Waiting for the first transcript line"}
+                ? `${utterances.length} ${utterances.length === 1 ? "line" : "lines"}`
+                : isRecording ? "Waiting for speech" : "Ready to record"}
             </span>
           </div>
 
@@ -168,6 +167,7 @@ export function TranscriptWorkspace({ currentSessionId }: TranscriptWorkspacePro
 
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <TranscriptView
+          isRecording={isRecording}
           utterances={utterances}
           volatileYouText={volatileYouText}
           volatileThemText={volatileThemText}

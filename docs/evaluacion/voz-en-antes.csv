@@ -1,0 +1,97 @@
+modelo,pista,voz,grupo,segundos,ms,errores,palabras,referencia,texto
+v3,es,Samantha,breve,0.629,33.97,0,1,Why?,Why?
+v3,es,Samantha,breve,0.879,37.47,0,2,How much?,How much?
+v3,es,Samantha,breve,0.994,38.62,0,2,Who approves?,Who approves?
+v3,es,Samantha,breve,0.747,35.28,0,2,By when?,By when?
+v3,es,Samantha,negocio,2.115,50.18,0,7,We have not approved the scope change.,We have not approved the scope change.
+v3,es,Samantha,negocio,3.273,53.46,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+v3,es,Samantha,negocio,3.174,53.09,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+v3,es,Samantha,negocio,2.668,46.95,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+v3,es,Samantha,negocio,2.462,43.77,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+v3,es,Samantha,technical,2.243,43.45,0,8,We need to roll back before the release.,We need to roll back before the release.
+v3,es,Samantha,technical,2.473,44.0,2,7,The backend team is reviewing the pipeline.,The back end team is reviewing the pipeline.
+v3,es,Samantha,technical,3.1,51.08,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+v3,es,Daniel,breve,0.641,34.49,0,1,Why?,Why?
+v3,es,Daniel,breve,0.888,35.46,0,2,How much?,How much?
+v3,es,Daniel,breve,1.045,36.05,0,2,Who approves?,Who approves?
+v3,es,Daniel,breve,0.815,37.69,0,2,By when?,By when?
+v3,es,Daniel,negocio,2.452,43.5,0,7,We have not approved the scope change.,We have not approved the scope change.
+v3,es,Daniel,negocio,3.585,47.52,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+v3,es,Daniel,negocio,3.242,54.49,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+v3,es,Daniel,negocio,2.718,48.47,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+v3,es,Daniel,negocio,2.589,43.93,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+v3,es,Daniel,technical,2.371,42.32,0,8,We need to roll back before the release.,We need to roll back before the release.
+v3,es,Daniel,technical,2.587,46.62,0,7,The backend team is reviewing the pipeline.,The backend team is reviewing the pipeline.
+v3,es,Daniel,technical,3.147,48.5,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+v3,en,Samantha,breve,0.629,34.2,0,1,Why?,Why?
+v3,en,Samantha,breve,0.879,34.97,0,2,How much?,How much?
+v3,en,Samantha,breve,0.994,36.57,0,2,Who approves?,Who approves?
+v3,en,Samantha,breve,0.747,40.39,0,2,By when?,By when?
+v3,en,Samantha,negocio,2.115,57.12,0,7,We have not approved the scope change.,We have not approved the scope change.
+v3,en,Samantha,negocio,3.273,68.54,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+v3,en,Samantha,negocio,3.174,69.34,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+v3,en,Samantha,negocio,2.668,54.27,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+v3,en,Samantha,negocio,2.462,46.44,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+v3,en,Samantha,technical,2.243,44.17,0,8,We need to roll back before the release.,We need to roll back before the release.
+v3,en,Samantha,technical,2.473,45.4,2,7,The backend team is reviewing the pipeline.,The back end team is reviewing the pipeline.
+v3,en,Samantha,technical,3.1,75.17,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+v3,en,Daniel,breve,0.641,42.94,0,1,Why?,Why?
+v3,en,Daniel,breve,0.888,48.19,0,2,How much?,How much?
+v3,en,Daniel,breve,1.045,43.87,0,2,Who approves?,Who approves?
+v3,en,Daniel,breve,0.815,36.43,0,2,By when?,By when?
+v3,en,Daniel,negocio,2.452,41.92,0,7,We have not approved the scope change.,We have not approved the scope change.
+v3,en,Daniel,negocio,3.585,45.53,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+v3,en,Daniel,negocio,3.242,44.17,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+v3,en,Daniel,negocio,2.718,41.54,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+v3,en,Daniel,negocio,2.589,40.86,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+v3,en,Daniel,technical,2.371,40.46,0,8,We need to roll back before the release.,We need to roll back before the release.
+v3,en,Daniel,technical,2.587,41.67,0,7,The backend team is reviewing the pipeline.,The backend team is reviewing the pipeline.
+v3,en,Daniel,technical,3.147,48.32,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+ultra,es,Samantha,breve,0.629,37.5,0,1,Why?,Why?
+ultra,es,Samantha,breve,0.879,36.46,0,2,How much?,How much?
+ultra,es,Samantha,breve,0.994,38.07,0,2,Who approves?,Who approves?
+ultra,es,Samantha,breve,0.747,35.26,0,2,By when?,By when?
+ultra,es,Samantha,negocio,2.115,43.33,0,7,We have not approved the scope change.,We have not approved the scope change.
+ultra,es,Samantha,negocio,3.273,48.71,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+ultra,es,Samantha,negocio,3.174,46.36,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+ultra,es,Samantha,negocio,2.668,43.57,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+ultra,es,Samantha,negocio,2.462,41.22,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+ultra,es,Samantha,technical,2.243,41.51,0,8,We need to roll back before the release.,We need to roll back before the release.
+ultra,es,Samantha,technical,2.473,43.17,2,7,The backend team is reviewing the pipeline.,The back-end team is reviewing the pipeline.
+ultra,es,Samantha,technical,3.1,48.28,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+ultra,es,Daniel,breve,0.641,32.95,0,1,Why?,Why?
+ultra,es,Daniel,breve,0.888,33.62,0,2,How much?,How much?
+ultra,es,Daniel,breve,1.045,35.16,0,2,Who approves?,Who approves?
+ultra,es,Daniel,breve,0.815,33.52,0,2,By when?,By when?
+ultra,es,Daniel,negocio,2.452,41.13,0,7,We have not approved the scope change.,We have not approved the scope change.
+ultra,es,Daniel,negocio,3.585,50.35,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+ultra,es,Daniel,negocio,3.242,45.7,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+ultra,es,Daniel,negocio,2.718,41.15,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+ultra,es,Daniel,negocio,2.589,40.2,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+ultra,es,Daniel,technical,2.371,40.58,0,8,We need to roll back before the release.,We need to roll back before the release.
+ultra,es,Daniel,technical,2.587,42.86,2,7,The backend team is reviewing the pipeline.,The back-end team is reviewing the pipeline.
+ultra,es,Daniel,technical,3.147,46.79,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+ultra,en,Samantha,breve,0.629,33.13,0,1,Why?,Why?
+ultra,en,Samantha,breve,0.879,33.79,0,2,How much?,How much?
+ultra,en,Samantha,breve,0.994,34.97,0,2,Who approves?,Who approves?
+ultra,en,Samantha,breve,0.747,33.48,0,2,By when?,By when?
+ultra,en,Samantha,negocio,2.115,39.57,0,7,We have not approved the scope change.,We have not approved the scope change.
+ultra,en,Samantha,negocio,3.273,44.75,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+ultra,en,Samantha,negocio,3.174,44.12,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+ultra,en,Samantha,negocio,2.668,41.82,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+ultra,en,Samantha,negocio,2.462,40.69,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+ultra,en,Samantha,technical,2.243,41.29,0,8,We need to roll back before the release.,We need to roll back before the release.
+ultra,en,Samantha,technical,2.473,42.29,2,7,The backend team is reviewing the pipeline.,The back-end team is reviewing the pipeline.
+ultra,en,Samantha,technical,3.1,47.26,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+ultra,en,Daniel,breve,0.641,33.48,0,1,Why?,Why?
+ultra,en,Daniel,breve,0.888,34.47,0,2,How much?,How much?
+ultra,en,Daniel,breve,1.045,35.99,0,2,Who approves?,Who approves?
+ultra,en,Daniel,breve,0.815,33.77,0,2,By when?,By when?
+ultra,en,Daniel,negocio,2.452,41.11,0,7,We have not approved the scope change.,We have not approved the scope change.
+ultra,en,Daniel,negocio,3.585,46.07,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+ultra,en,Daniel,negocio,3.242,45.97,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+ultra,en,Daniel,negocio,2.718,42.3,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+ultra,en,Daniel,negocio,2.589,41.3,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+ultra,en,Daniel,technical,2.371,41.35,0,8,We need to roll back before the release.,We need to roll back before the release.
+ultra,en,Daniel,technical,2.587,43.23,2,7,The backend team is reviewing the pipeline.,The back-end team is reviewing the pipeline.
+ultra,en,Daniel,technical,3.147,47.67,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?

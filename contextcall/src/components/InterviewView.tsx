@@ -8,6 +8,9 @@ interface Props {
   status: InterviewStatus | null;
   isRecording: boolean;
   consultant: boolean;
+  automatic: boolean;
+  heardRemote: boolean;
+  spanish: boolean;
 }
 
 const statusColor: Record<InterviewStatus["state"], string> = {
@@ -107,7 +110,7 @@ const AnswerCard = memo(function AnswerCard({
   deepModel: string | null;
   speakerLabel: string;
 }) {
-  const [showDeep, setShowDeep] = useState(true);
+  const [showDeep, setShowDeep] = useState(false);
   const waitingFast = !answer.fast && !answer.fastDone;
   const hasDeep = deepModel != null && (answer.deep || !answer.deepDone);
 
@@ -161,25 +164,38 @@ const AnswerCard = memo(function AnswerCard({
   );
 });
 
-export function InterviewView({ answers, status, isRecording, consultant }: Props) {
+export function InterviewView({ answers, status, isRecording, consultant, automatic, heardRemote, spanish }: Props) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   // Typed questions work any time (the copilot starts on demand); the empty
   // "Answer" needs a live session to know what the other side just said.
-  const canAsk = isRecording || typed.trim().length > 0;
+  const [sending, setSending] = useState(false);
+  const canAsk = !sending && ((isRecording && heardRemote) || typed.trim().length > 0);
 
   const askNow = async () => {
     if (!canAsk) return;
+    setSending(true);
     try {
       await invoke("interview_answer_now", { question: typed.trim() || null });
-      setTyped("");
+      setTyped((draft) => draft === typed ? "" : draft);
       setError(null);
     } catch (err) {
       setError(String(err));
+    } finally {
+      setSending(false);
     }
   };
 
+  const prompts = spanish ? [
+    ["Pendientes", "¿Qué falta por decidir y qué pregunta conviene hacer ahora?"],
+    ["Riesgos", "¿Qué riesgo concreto ha surgido y qué evidencia lo respalda?"],
+    ["Acuerdos", "Resume acuerdos, responsables y fechas. Distingue propuestas de decisiones confirmadas."],
+  ] : [
+    ["Open questions", "What remains undecided and what should I ask next?"],
+    ["Risks", "What concrete risk came up and what evidence supports it?"],
+    ["Agreements", "Summarize agreements, owners and dates. Separate proposals from confirmed decisions."],
+  ];
   const newestFirst = [...answers].reverse();
 
   return (
@@ -199,7 +215,7 @@ export function InterviewView({ answers, status, isRecording, consultant }: Prop
             ? `${status.message} · ${status.fastModel}${status.deepModel ? ` + ${status.deepModel}` : ""}`
             : isRecording
               ? "Copilot is not running"
-              : "Type any question to start the copilot, or start a session for live answers"}
+              : "Copilot ready to start"}
         </span>
       </div>
 
@@ -217,6 +233,7 @@ export function InterviewView({ answers, status, isRecording, consultant }: Prop
           placeholder={isRecording ? "Type a question or answer the latest one" : "Ask the copilot a question"}
           style={{
             flex: 1,
+            minWidth: 0,
             fontSize: typography.md,
             padding: `${spacing[2]}px ${spacing[3]}px`,
             border: `1px solid ${colors.border}`,
@@ -241,13 +258,31 @@ export function InterviewView({ answers, status, isRecording, consultant }: Prop
           {typed.trim() ? "Ask" : "Answer"}
         </button>
       </div>
+      {consultant && isRecording && heardRemote && !typed && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {prompts.map(([label, question]) => (
+            <button type="button" key={label} title={question} disabled={sending}
+              onClick={() => setTyped(question)}
+              style={{ fontSize: 12, color: "#185d59", background: colors.surface, cursor: "pointer",
+                padding: "7px 12px", border: "1px solid #bcd7d4", borderRadius: 18 }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <div style={{ fontSize: typography.sm, color: colors.error }}>{error}</div>}
 
-      {newestFirst.length === 0 ? (
+      {newestFirst.length === 0 ? (isRecording && heardRemote ? null : (
         <div style={{ fontSize: typography.md, color: colors.textMuted, textAlign: "center", marginTop: spacing[6] }}>
-          Answers appear here as soon as someone asks a question — or type your own above.
+          <div style={{ fontSize: 18, color: colors.text, fontWeight: 650, marginBottom: 8 }}>
+            {consultant ? "Meeting copilot" : "Interview copilot"}
+          </div>
+          <div style={{ maxWidth: 320, margin: "auto", lineHeight: 1.6, color: colors.textSecondary }}>
+            {automatic ? "Questions trigger automatic answers." : "Answers are on demand."}
+            {" "}Type a question anytime, or press Answer after the other person speaks.
+          </div>
         </div>
-      ) : (
+      )) : (
         <div>
           {newestFirst.map((answer, i) => (
             <AnswerCard key={answer.id} answer={answer} latest={i === 0} deepModel={status?.deepModel ?? null}

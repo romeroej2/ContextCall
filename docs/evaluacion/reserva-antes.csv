@@ -1,0 +1,25 @@
+grupo,objetivo,detectado,resultado,texto
+es,1,0,REVISAR,¿Alguien más?
+es,1,0,REVISAR,¿Fecha tentativa?
+es,1,1,OK,¿Cómo lo medirían ustedes?
+es,1,0,REVISAR,Nos serviría entender qué pasa cuando falla el pago
+es,1,0,REVISAR,Me puedes dar un estimado por región
+es,1,0,REVISAR,En tu experiencia cuál ha sido el reto más grande
+es,0,0,OK,No podemos entregar hasta que llegue la orden
+es,0,1,REVISAR,Como comentaba antes seguimos esperando
+es,0,0,OK,El cliente dijo que vuelven mañana
+es,0,1,REVISAR,Qué gusto poder saludarte
+es,0,0,OK,YO:¿Quién más podría participar?
+es,2,1+2,REVISAR,¿Cuándo se puede liberar|si no tenemos todavía la firma?
+en,1,0,REVISAR,How soon?
+en,1,0,REVISAR,Next steps?
+en,1,1,OK,Could you give us an example?
+en,1,0,REVISAR,We'd love to hear about your past experience
+en,1,1,OK,Describe the tradeoff you made
+en,1,0,REVISAR,From your perspective where should we start
+en,0,0,OK,The team is still waiting on approval
+en,0,1,REVISAR,When our team started it took three weeks
+en,0,0,OK,We should circle back with her
+en,0,1,REVISAR,What we heard yesterday changed our plans
+en,0,0,OK,YO:Any other concerns?
+en,2,1+2,REVISAR,Can you share the timeline|assuming the contract is signed?

@@ -1,0 +1,55 @@
+grupo,objetivo,detectado,resultado,texto
+breve,1,0,REVISAR,¿Por qué?
+breve,1,0,REVISAR,¿Cuánto cuesta?
+breve,1,0,REVISAR,¿Para cuándo?
+breve,1,0,REVISAR,¿Quién autoriza?
+breve,1,0,REVISAR,¿Y después?
+breve,1,0,REVISAR,¿Puedes repetirlo?
+pedido,1,0,REVISAR,Nos cuentas un poco de tu experiencia
+pedido,1,0,REVISAR,Me podrías explicar cómo resolvieron la migración
+pedido,1,0,REVISAR,Platícame de algún conflicto con un cliente
+pedido,1,0,REVISAR,A ver si nos puedes compartir el costo estimado
+pedido,1,1,OK,Qué harías si falla el servicio
+pedido,1,1,OK,Cuéntame cómo lo resolviste
+silencio,0,1,REVISAR,Como te decía ya tenemos fecha
+silencio,0,1,REVISAR,Porque el proveedor no ha contestado
+silencio,0,1,REVISAR,Que quede claro el acuerdo
+silencio,0,1,REVISAR,Tienes razón en ese punto
+silencio,0,0,OK,El contrato ya fue firmado
+silencio,0,0,OK,Muchas gracias por tu tiempo
+cortes,2,1+2,REVISAR,¿Cómo resolverías el problema|si se cae la base de datos?
+cortes,2,2,OK,Nos interesa saber|cómo harías el rollback
+cortes,2,2,OK,¿Y si|se pierde la conexión?
+cortes,2,1+2,REVISAR,Podrías explicarnos el plan|sin aumentar el costo?
+cortes,0,0,OK,YO:¿Qué opina el cliente?|Todavía no contesta
+cortes,2,2,OK,YO:Ya terminamos la prueba|¿Qué falta para el release?
+control,1,0,REVISAR,Why?
+control,1,1,OK,What would you change
+control,1,1,OK,Walk me through the incident
+control,0,0,OK,Thanks for your time
+control,1,1,OK,How would you handle a timeout?
+control,0,0,OK,YO:What is your budget?
+short,1,0,REVISAR,How much?
+short,1,0,REVISAR,Who approves?
+short,1,0,REVISAR,When?
+short,1,0,REVISAR,What next?
+short,1,0,REVISAR,Why not?
+short,1,0,REVISAR,Which team?
+request,1,0,REVISAR,I'd like you to explain your approach
+request,1,1,OK,Would you mind describing your solution
+request,1,0,REVISAR,Please share a time you disagreed
+request,1,1,OK,Can you walk us through the migration
+request,1,0,REVISAR,I'm curious how you handled the outage
+request,1,1,OK,Talk me through your design
+quiet,0,1,REVISAR,What we need is more time
+quiet,0,1,REVISAR,How we got here is complicated
+quiet,0,1,REVISAR,When we started there were three teams
+quiet,0,0,OK,I appreciate your time
+quiet,0,0,OK,We already approved the budget
+quiet,0,0,OK,That's a good question
+split,2,1+2,REVISAR,How would you handle this|if the server failed?
+split,2,1+2,REVISAR,Can you describe your approach|without adding new infrastructure?
+split,2,2,OK,We were wondering|how would you address this
+split,2,2,OK,What if|the service fails?
+split,0,0,OK,YO:What did they say?|They have not replied
+split,2,2,OK,YO:We finished testing|What about deployment?

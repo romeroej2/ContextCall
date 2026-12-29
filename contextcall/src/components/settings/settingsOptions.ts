@@ -1,6 +1,14 @@
 // Static select-option data for the settings UI.
 // Extracted from SettingsView.tsx (EP0007 / US0029) to shrink the monolith.
 
+export const meetingFocusOptions = [
+  { value: "", label: "General consulting" },
+  { value: "discovery", label: "Discovery" },
+  { value: "decision", label: "Decision review" },
+  { value: "technical", label: "Technical review" },
+  { value: "negotiation", label: "Negotiation" },
+];
+
 export const transcriptionLocaleOptions = [
   { value: "auto", label: "Auto Detect" },
   { value: "en-US", label: "English (US)" },
@@ -67,6 +75,10 @@ export const sttProviderOptions = [
       "Local CohereLabs/cohere-transcribe-03-2026 via Transformers. Requires Python 3, a Hugging Face token, and a supported explicit locale.",
   },
 ];
+
+export function availableSttProviders(isMac: boolean) {
+  return sttProviderOptions.filter((option) => isMac || option.value !== "fluidaudio");
+}
 
 export const fluidAudioModelOptions = [
   { value: "v3", label: "Parakeet TDT 0.6B v3 (Recommended)", description: "NVIDIA's multilingual model: 25 European languages with automatic language detection." },

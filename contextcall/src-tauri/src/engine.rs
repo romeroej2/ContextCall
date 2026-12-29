@@ -377,6 +377,7 @@ pub struct AppState {
     kb_index_lock: AsyncMutex<()>,
     kb_search_snapshot: Mutex<Arc<Vec<KbChunk>>>,
     pub suggestion_engine: AsyncMutex<SuggestionEngine>,
+    meeting_languages: Mutex<Option<(String, String)>>,
     pub audio_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub system_audio_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub suggestion_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -424,6 +425,15 @@ pub struct AppState {
 }
 
 impl AppState {
+    fn meeting_settings(&self) -> AppSettings {
+        let mut settings = self.settings.lock().unwrap().for_meeting(None, None);
+        if let Some((listen, answer)) = self.meeting_languages.lock().unwrap().clone() {
+            settings.transcription_locale = listen;
+            settings.meeting_response_locale = Some(answer);
+        }
+        settings
+    }
+
     fn persistent_data_dir() -> PathBuf {
         AppSettings::default_path()
             .parent()
@@ -441,6 +451,7 @@ impl AppState {
             kb_index_lock: AsyncMutex::new(()),
             kb_search_snapshot: Mutex::new(kb_search_snapshot),
             suggestion_engine: AsyncMutex::new(SuggestionEngine::new()),
+            meeting_languages: Mutex::new(None),
             session_store: Mutex::new(SessionStore::with_default_path()),
             template_store: Mutex::new(TemplateStore::load()),
             transcript_logger: Mutex::new(TranscriptLogger::with_default_path()),
@@ -1377,6 +1388,7 @@ async fn stop_transcription_inner(
         .map(str::to_owned);
 
     *state.is_running.lock().unwrap() = false;
+    *state.meeting_languages.lock().unwrap() = None;
     reset_mic_transmit_sources(state, &settings);
     sync_push_to_talk_shortcut_registration(app, state, &settings, false)?;
 
@@ -1852,7 +1864,9 @@ fn resolve_stt_status(app: &AppHandle, settings: &AppSettings) -> SttStatusPaylo
                 message: if source == "managed" {
                     "Gemma 4 12B (llama-server) is ready.".into()
                 } else {
-                    format!("Gemma 4 12B (llama-server) is ready, reusing your {source} model files.")
+                    format!(
+                        "Gemma 4 12B (llama-server) is ready, reusing your {source} model files."
+                    )
                 },
                 parakeet_warming: false,
                 omni_asr_warming: false,
@@ -2276,7 +2290,11 @@ fn anthropic_api_config(
         AnthropicAuth, AnthropicConfig, DEFAULT_MODEL,
     };
     let model = settings.anthropic_api_model.trim();
-    let model = if model.is_empty() { DEFAULT_MODEL } else { model };
+    let model = if model.is_empty() {
+        DEFAULT_MODEL
+    } else {
+        model
+    };
     AnthropicConfig {
         base_url: settings.anthropic_api_base_url.trim().to_string(),
         ..AnthropicConfig::new(
@@ -2499,13 +2517,16 @@ async fn complete_with_claude_cli(
     messages: Vec<Message>,
     request_kind: LlmRequestKind,
 ) -> Result<String, String> {
-    let hint = "Check that Claude Code is installed and signed in (run `claude` once in a terminal).";
+    let hint =
+        "Check that Claude Code is installed and signed in (run `claude` once in a terminal).";
     let result = match request_kind {
         LlmRequestKind::LiveSuggestion => {
             let session = claude_live_session(settings).await?;
             claude_client::complete_turn(
                 session.as_ref(),
-                vec![ContentBlock::text(claude_client::messages_as_turn(&messages))],
+                vec![ContentBlock::text(claude_client::messages_as_turn(
+                    &messages,
+                ))],
                 Duration::from_secs(60),
             )
             .await
@@ -2535,7 +2556,9 @@ async fn stream_notes_with_claude_cli(
     let session = ClaudeCliSession::spawn(&config).await?;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let send = session.send_turn(
-        vec![ContentBlock::text(claude_client::messages_as_turn(&messages))],
+        vec![ContentBlock::text(claude_client::messages_as_turn(
+            &messages,
+        ))],
         tx,
     );
     let collect = async {
@@ -2547,7 +2570,11 @@ async fn stream_notes_with_claude_cli(
                     on_chunk(text);
                 }
                 TurnEvent::Done { text, .. } => {
-                    return Ok(if text.trim().is_empty() { streamed } else { text });
+                    return Ok(if text.trim().is_empty() {
+                        streamed
+                    } else {
+                        text
+                    });
                 }
                 TurnEvent::Error(err) => return Err(err),
             }
@@ -3030,18 +3057,35 @@ fn start_interview_if_enabled(app: &AppHandle, state: &Arc<AppState>, settings: 
     let app = app.clone();
     let state = Arc::clone(state);
     let settings = settings.clone();
+    let session_id = state
+        .session_store
+        .lock()
+        .unwrap()
+        .current_session_id()
+        .map(str::to_owned);
     tauri::async_runtime::spawn(async move {
-        match crate::interview::InterviewRuntime::start(app.clone(), settings.clone(), claude_workspace_dir()).await {
+        match crate::interview::InterviewRuntime::start(
+            app.clone(),
+            settings.clone(),
+            claude_workspace_dir(),
+        )
+        .await
+        {
             Ok(runtime) => {
                 let current = state.settings.lock().unwrap().clone();
                 if *state.is_running.lock().unwrap()
                     && current.active_project_id == settings.active_project_id
                     && current.project_sources() == settings.project_sources()
+                    && session_id.as_deref()
+                        == state.session_store.lock().unwrap().current_session_id()
                 {
-                    *state.interview.lock().unwrap() = Some(runtime);
-                } else {
-                    runtime.shutdown().await;
+                    let mut slot = state.interview.lock().unwrap();
+                    if slot.is_none() {
+                        *slot = Some(runtime);
+                        return;
+                    }
                 }
+                runtime.shutdown().await;
             }
             Err(err) => {
                 log::error!("interview copilot failed to start: {err}");
@@ -3059,10 +3103,14 @@ fn start_interview_if_enabled(app: &AppHandle, state: &Arc<AppState>, settings: 
     });
 }
 
-fn forward_to_interview(state: &AppState, utterance: &contextcall_core::models::Utterance) {
+fn forward_to_interview(
+    state: &AppState,
+    utterance: &contextcall_core::models::Utterance,
+    continues: bool,
+) {
     let runtime = state.interview.lock().unwrap().clone();
     if let Some(runtime) = runtime {
-        runtime.on_utterance(utterance);
+        runtime.on_utterance(utterance, continues);
     }
 }
 
@@ -3078,18 +3126,24 @@ pub async fn interview_answer_now(
     if let Some(runtime) = existing {
         return runtime.answer_now(question);
     }
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = state.meeting_settings();
     if !settings.interview_mode_enabled {
         return Err("Interview mode is off. Enable it in Settings.".into());
     }
     if question.as_deref().map_or(true, |q| q.trim().is_empty()) {
-        return Err("Type a question, or start a session to answer what the other side says.".into());
+        return Err(
+            "Type a question, or start a session to answer what the other side says.".into(),
+        );
     }
-    let started =
-        crate::interview::InterviewRuntime::start(app.clone(), settings.clone(), claude_workspace_dir()).await?;
+    let started = crate::interview::InterviewRuntime::start(
+        app.clone(),
+        settings.clone(),
+        claude_workspace_dir(),
+    )
+    .await?;
     // Another call may have started one while we waited; use whichever landed first.
     let runtime = {
-        let current = state.settings.lock().unwrap();
+        let current = state.meeting_settings();
         if current.active_project_id != settings.active_project_id
             || interview_settings_changed(&settings, &current)
         {
@@ -3117,6 +3171,7 @@ pub async fn interview_answer_now(
 fn interview_settings_changed(previous: &AppSettings, next: &AppSettings) -> bool {
     previous.project_sources() != next.project_sources()
         || previous.transcription_locale != next.transcription_locale
+        || previous.meeting_response_locale != next.meeting_response_locale
         || previous.claude_cli_path != next.claude_cli_path
         || previous.anthropic_api_base_url != next.anthropic_api_base_url
         || previous.anthropic_api_auth_mode != next.anthropic_api_auth_mode
@@ -3126,10 +3181,14 @@ fn interview_settings_changed(previous: &AppSettings, next: &AppSettings) -> boo
 /// Validate the resume file without starting a session.
 #[tauri::command]
 pub fn check_interview_resume(path: String) -> Result<String, String> {
-    let block = contextcall_core::intelligence::interview_engine::load_resume(std::path::Path::new(path.trim()))?;
+    let block = contextcall_core::intelligence::interview_engine::load_resume(
+        std::path::Path::new(path.trim()),
+    )?;
     Ok(match block {
         ContentBlock::Document { .. } => "PDF resume loaded — Claude reads it directly.".into(),
-        ContentBlock::Text { text } => format!("Text resume loaded ({} characters).", text.chars().count()),
+        ContentBlock::Text { text } => {
+            format!("Text resume loaded ({} characters).", text.chars().count())
+        }
     })
 }
 
@@ -3166,17 +3225,33 @@ pub async fn check_claude_cli(path: String, model: String) -> Result<String, Str
     let started = Instant::now();
     let config = claude_cli_config(&settings, "Reply with exactly the text requested.");
     let session = ClaudeCliSession::spawn(&config).await?;
-    let first = claude_client::complete_turn(&session, vec![ContentBlock::text("Reply with exactly: OK")], Duration::from_secs(60))
-        .await
-        .map_err(|err| format!("{version}: smoke test failed: {err}. Run `claude` once in a terminal to sign in."))?;
+    let first = claude_client::complete_turn(
+        &session,
+        vec![ContentBlock::text("Reply with exactly: OK")],
+        Duration::from_secs(60),
+    )
+    .await
+    .map_err(|err| {
+        format!("{version}: smoke test failed: {err}. Run `claude` once in a terminal to sign in.")
+    })?;
     let cold_ms = started.elapsed().as_millis();
     let warm_started = Instant::now();
-    let _ = claude_client::complete_turn(&session, vec![ContentBlock::text("Reply with exactly: OK")], Duration::from_secs(60)).await;
+    let _ = claude_client::complete_turn(
+        &session,
+        vec![ContentBlock::text("Reply with exactly: OK")],
+        Duration::from_secs(60),
+    )
+    .await;
     let warm_ms = warm_started.elapsed().as_millis();
     if first.trim().trim_end_matches('.') == "OK" {
-        Ok(format!("{version}. Smoke test passed — cold start {cold_ms} ms, warm reply {warm_ms} ms."))
+        Ok(format!(
+            "{version}. Smoke test passed — cold start {cold_ms} ms, warm reply {warm_ms} ms."
+        ))
     } else {
-        Err(format!("{version}, but the smoke test returned `{}` instead of `OK`.", first.trim()))
+        Err(format!(
+            "{version}, but the smoke test returned `{}` instead of `OK`.",
+            first.trim()
+        ))
     }
 }
 
@@ -3304,7 +3379,10 @@ pub async fn check_anthropic_api(
     let normalized = text.trim().trim_end_matches('.');
     let elapsed_ms = started.elapsed().as_millis();
     if normalized == "OK" {
-        Ok(format!("{} answered in {elapsed_ms}ms. Smoke test passed.", config.model))
+        Ok(format!(
+            "{} answered in {elapsed_ms}ms. Smoke test passed.",
+            config.model
+        ))
     } else {
         Err(format!(
             "{} answered, but returned `{}` instead of `OK`.",
@@ -3617,8 +3695,12 @@ pub fn start_transcription(
     app: AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
     save_recording: bool,
+    listen_locale: Option<String>,
+    answer_locale: Option<String>,
 ) -> Result<String, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let saved = state.settings.lock().unwrap().clone();
+    let original_answer = saved.for_meeting(None, None).answer_locale().to_owned();
+    let settings = saved.for_meeting(listen_locale, answer_locale);
 
     // Prevent starting a Parakeet session while the primary warmup worker is still loading.
     // Once the first worker is ready we allow recording to start and warm the second worker
@@ -3726,6 +3808,15 @@ pub fn start_transcription(
     if let Some(overlay) = app.get_webview_window(OVERLAY_LABEL) {
         let _ = overlay.hide();
     }
+    *state.meeting_languages.lock().unwrap() = Some((
+        settings.transcription_locale.clone(),
+        settings.answer_locale().to_owned(),
+    ));
+    if original_answer != settings.answer_locale() {
+        if let Some(previous) = state.interview.lock().unwrap().take() {
+            tauri::async_runtime::spawn(async move { previous.shutdown().await });
+        }
+    }
     start_interview_if_enabled(&app, &state, &settings);
 
     let app_clone = app.clone();
@@ -3809,6 +3900,9 @@ pub fn start_transcription(
                 });
             }
         }
+        let turn_closed = Arc::new(tokio::sync::Notify::new());
+        let remote_closed = turn_closed.clone();
+        let local_closed = turn_closed.clone();
         let recent_utterances_spawn = Arc::clone(&recent_utterances);
         let echo_reference_for_them = echo_reference.clone();
 
@@ -3844,7 +3938,7 @@ pub fn start_transcription(
             // relabel positions.
             let them_finals = Arc::new(AtomicUsize::new(0));
             let them_finals_seen = Arc::clone(&them_finals);
-            let on_them = move |text: String, speaker_id: Option<String>| {
+            let on_them = move |text: String, speaker_id: Option<String>, continues: bool| {
                 let seq = them_finals_seen.fetch_add(1, Ordering::Relaxed);
                 if !*state_sg.is_running.lock().unwrap() {
                     return;
@@ -3884,6 +3978,7 @@ pub fn start_transcription(
                     kb_hits: None,
                     suggestion_decision: None,
                     surfaced_suggestion_text: None,
+                    continues,
                     conversation_state_summary: None,
                 };
                 state_sg
@@ -3898,12 +3993,25 @@ pub fn start_transcription(
                     chrono::Utc::now(),
                 );
 
-                forward_to_interview(&state_sg, &utterance);
+                app_sg
+                    .emit(
+                        "copilot-trace",
+                        if continues {
+                            "remote-cut"
+                        } else {
+                            "remote-final"
+                        },
+                    )
+                    .ok();
+                forward_to_interview(&state_sg, &utterance, continues);
                 push_recent_utterance(
                     &recent_utterances_clone,
                     utterance.clone(),
                     suggestion_context_window_secs,
                 );
+                if !continues {
+                    remote_closed.notify_one();
+                }
             };
             let app_vol_t = them_app.clone();
             let state_vol_t = Arc::clone(&them_state);
@@ -3929,6 +4037,9 @@ pub fn start_transcription(
             let on_them_progress = std::sync::Arc::new(move |progress: SegmentProgress| {
                 match progress {
                     SegmentProgress::Captured => {
+                        progress_app_them
+                            .emit("copilot-trace", "remote-captured")
+                            .ok();
                         progress_state_them
                             .captured_segments
                             .fetch_add(1, Ordering::Relaxed);
@@ -3986,33 +4097,52 @@ pub fn start_transcription(
         let suggestion_recent_utterances = Arc::clone(&recent_utterances);
         let project_settings = settings.clone();
         let suggestion_handle = tauri::async_runtime::spawn(async move {
-            if project_settings.interview_mode_enabled {
+            if !project_settings.allows_live_suggestions() {
                 return;
             }
-            let library = load_document_library(&project_settings)
-                .await
-                .unwrap_or_else(|err| {
-                    log::warn!("{err}");
-                    DocumentLibrary::default()
-                });
+            let reactive = project_settings.is_consultant_mode();
+            let library = if reactive && !project_settings.meeting_guide.use_documents {
+                DocumentLibrary::default()
+            } else {
+                load_document_library(&project_settings)
+                    .await
+                    .unwrap_or_else(|err| {
+                        log::warn!("{err}");
+                        DocumentLibrary::default()
+                    })
+            };
             let mut interval =
                 tokio::time::interval(std::time::Duration::from_secs(suggestion_interval_secs));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut last_checked_utterance_id: Option<uuid::Uuid> = None;
+            let mut last_failed_utterance_id: Option<uuid::Uuid> = None;
             interval.tick().await;
 
             loop {
-                interval.tick().await;
+                if reactive {
+                    tokio::select! {
+                        _ = interval.tick() => {},
+                        _ = turn_closed.notified() => {
+                            // Coalesce nearby finals while preserving the periodic fallback.
+                            tokio::time::sleep(std::time::Duration::from_millis(650)).await;
+                        }
+                    }
+                } else {
+                    interval.tick().await;
+                }
                 if !*suggestion_state.is_running.lock().unwrap() {
                     break;
                 }
 
                 let settings = suggestion_state.settings.lock().unwrap().clone();
-                if settings.interview_mode_enabled {
-                    // Interview mode answers each question as it is asked instead.
+                if !settings.allows_live_suggestions() {
                     continue;
                 }
+                let consultant = settings.is_consultant_mode();
                 if !settings.suggestions_enabled {
+                    suggestion_app
+                        .emit("copilot-trace", "suggestions-disabled")
+                        .ok();
                     *suggestion_state.overlay_suggestion.lock().unwrap() = None;
                     if let Some(overlay) = suggestion_app.get_webview_window(OVERLAY_LABEL) {
                         let _ = overlay.hide();
@@ -4053,7 +4183,17 @@ pub fn start_transcription(
                     .iter()
                     .filter(|u| matches!(u.speaker, Speaker::Them))
                     .collect::<Vec<_>>();
-                if recent_them.is_empty() {
+                if recent_them.is_empty()
+                    && !(consultant
+                        && suggestion_state
+                            .suggestion_engine
+                            .lock()
+                            .await
+                            .has_open_insights())
+                {
+                    suggestion_app
+                        .emit("copilot-trace", "no-remote-context")
+                        .ok();
                     log::info!(
                         "suggestion skipped: insufficient context recent_them={} recent_total={}",
                         recent_them.len(),
@@ -4083,7 +4223,7 @@ pub fn start_transcription(
                         settings.smart_question_system_prompt.clone();
                     engine.external_kb_search_instruction =
                         codex_obsidian_search_instruction(&settings);
-                    engine.response_language = settings.transcription_locale.clone();
+                    engine.response_language = project_settings.answer_locale().to_owned();
                 }
                 let (embed_url, embed_key, embed_model) = embed_config(&settings);
                 use contextcall_core::intelligence::knowledge_base::search_chunks;
@@ -4125,7 +4265,17 @@ pub fn start_transcription(
                 };
 
                 let complete_fn = {
-                    let settings = settings.clone();
+                    let mut settings = settings.clone();
+                    if consultant {
+                        if settings.interview_backend == "anthropic-api" {
+                            settings.llm_provider = "anthropic-api".into();
+                            settings.anthropic_api_model =
+                                crate::interview::api_model_id(&settings.interview_fast_model);
+                        } else {
+                            settings.llm_provider = "claude-cli".into();
+                            settings.claude_cli_model = settings.interview_fast_model.clone();
+                        }
+                    }
                     move |messages: Vec<Message>| {
                         let settings = settings.clone();
                         async move {
@@ -4150,17 +4300,67 @@ pub fn start_transcription(
                     kb_snapshot_chunks
                 );
                 let mut engine = suggestion_state.suggestion_engine.lock().await;
-                let result = tokio::time::timeout(
-                    Duration::from_secs(90),
-                    engine.process_transcript_window(
-                        &transcript_window,
-                        &recent_them,
-                        embed_fn,
-                        search_fn,
-                        complete_fn,
-                    ),
-                )
+                let result = tokio::time::timeout(Duration::from_secs(90), async {
+                    if consultant {
+                        let guide = &project_settings.meeting_guide;
+                        let candidates = if guide.use_documents {
+                            let query = recent_buf
+                                .iter()
+                                .rev()
+                                .take(3)
+                                .map(|u| u.text.as_str())
+                                .collect::<Vec<_>>()
+                                .join(" ");
+                            library.search_text(&guide.query(&query))
+                        } else {
+                            Vec::new()
+                        };
+                        engine
+                            .process_guided_window(
+                                &transcript_window,
+                                guide,
+                                &candidates,
+                                complete_fn,
+                            )
+                            .await
+                    } else {
+                        engine
+                            .process_transcript_window(
+                                &transcript_window,
+                                &recent_them,
+                                embed_fn,
+                                search_fn,
+                                complete_fn,
+                            )
+                            .await
+                    }
+                })
                 .await;
+                let retired = engine.take_retired_insights();
+                if consultant {
+                    suggestion_app
+                        .emit(
+                            "copilot-trace",
+                            if matches!(result, Ok(Ok(_))) {
+                                engine.consultant_outcome
+                            } else {
+                                "analysis-error"
+                            },
+                        )
+                        .ok();
+                }
+                drop(engine);
+                for id in retired {
+                    suggestion_app.emit("suggestion-retired", &id).ok();
+                    let mut current = suggestion_state.overlay_suggestion.lock().unwrap();
+                    if current.as_ref().is_some_and(|card| card.id == id) {
+                        *current = None;
+                        drop(current);
+                        if let Some(overlay) = suggestion_app.get_webview_window(OVERLAY_LABEL) {
+                            let _ = overlay.hide();
+                        }
+                    }
+                }
                 let (suggestion, error) = match result {
                     Ok(Ok(suggestion)) => (suggestion, None),
                     Ok(Err(err)) => {
@@ -4169,16 +4369,21 @@ pub fn start_transcription(
                     }
                     Err(_) => {
                         reset_claude_live_session().await;
-                        (
-                            None,
-                            Some("Live analysis timed out. Analysis will resume with new transcript.".into()),
-                        )
+                        (None, Some("Live analysis timed out.".into()))
                     }
                 };
+                if consultant && error.is_some() && last_failed_utterance_id != latest_utterance_id
+                {
+                    last_failed_utterance_id = latest_utterance_id;
+                    last_checked_utterance_id = None;
+                }
                 if !*suggestion_state.is_running.lock().unwrap() {
                     break;
                 }
-                let still_enabled = suggestion_state.settings.lock().unwrap().suggestions_enabled;
+                let still_enabled = {
+                    let settings = suggestion_state.settings.lock().unwrap();
+                    settings.suggestions_enabled && settings.allows_live_suggestions()
+                };
                 let suggestion = suggestion.filter(|_| still_enabled);
                 let surfaced = suggestion.is_some();
 
@@ -4205,6 +4410,7 @@ pub fn start_transcription(
                             contextcall_core::models::SuggestionKind::SmartQuestion => {
                                 "smart_question".into()
                             }
+                            contextcall_core::models::SuggestionKind::Insight => "insight".into(),
                         },
                         text: suggestion.text.clone(),
                         kb_hits: suggestion.kb_hits.clone(),
@@ -4267,13 +4473,14 @@ pub fn start_transcription(
         });
         let app_y = app_clone.clone();
         let state_y = Arc::clone(&state_clone);
-        let on_you = move |text: String, _speaker_id: Option<String>| {
+        let on_you = move |text: String, _speaker_id: Option<String>, continues: bool| {
             if !*state_y.is_running.lock().unwrap() {
                 return;
             }
             // Text-level echo suppression: discard mic transcripts that closely match
             // recent system audio transcripts (catches echoes that survive audio-level AEC).
             if is_text_echo(&text, &recent_utterances, 4) {
+                app_y.emit("copilot-trace", "echo-filtered").ok();
                 return;
             }
             let payload = TranscriptPayload {
@@ -4292,12 +4499,25 @@ pub fn start_transcription(
                 participant_label: Some("You".into()),
                 timestamp: chrono::Utc::now(),
             };
-            forward_to_interview(&state_y, &utterance);
+            app_y
+                .emit(
+                    "copilot-trace",
+                    if continues {
+                        "local-cut"
+                    } else {
+                        "local-final"
+                    },
+                )
+                .ok();
+            forward_to_interview(&state_y, &utterance, continues);
             push_recent_utterance(
                 &recent_utterances,
                 utterance,
                 suggestion_context_window_secs,
             );
+            if !continues {
+                local_closed.notify_one();
+            }
             let record = SessionRecord {
                 speaker: Speaker::You,
                 participant_id: Some("you".into()),
@@ -4308,6 +4528,7 @@ pub fn start_transcription(
                 kb_hits: None,
                 suggestion_decision: None,
                 surfaced_suggestion_text: None,
+                continues,
                 conversation_state_summary: None,
             };
             state_y
@@ -4349,6 +4570,9 @@ pub fn start_transcription(
         let on_you_progress = std::sync::Arc::new(move |progress: SegmentProgress| {
             match progress {
                 SegmentProgress::Captured => {
+                    progress_app_you
+                        .emit("copilot-trace", "local-captured")
+                        .ok();
                     progress_state_you
                         .captured_segments
                         .fetch_add(1, Ordering::Relaxed);
@@ -4498,7 +4722,7 @@ pub async fn start_import_transcription(
         // Build the transcript callback (same shape as on_you in start_transcription).
         let app_f = app_clone.clone();
         let state_f = Arc::clone(&state_clone);
-        let on_final = Box::new(move |text: String, _speaker_id: Option<String>| {
+        let on_final = Box::new(move |text: String, _speaker_id: Option<String>, _: bool| {
             let payload = TranscriptPayload {
                 text: text.clone(),
                 speaker: "you".into(),
@@ -4517,6 +4741,7 @@ pub async fn start_import_transcription(
                 kb_hits: None,
                 suggestion_decision: None,
                 surfaced_suggestion_text: None,
+                continues: false,
                 conversation_state_summary: None,
             };
             state_f
@@ -5012,7 +5237,10 @@ async fn run_llama_server_setup(app: &AppHandle, settings: &AppSettings) -> Resu
             .ok();
         if progress.pct % 10 == 0 {
             app_progress
-                .emit("stt-install-log", format!("[llama-server] {}", progress.message))
+                .emit(
+                    "stt-install-log",
+                    format!("[llama-server] {}", progress.message),
+                )
                 .ok();
         }
     })
@@ -5217,10 +5445,13 @@ async fn generate_notes_for_session(
 
     let on_chunk = |text: String| {
         if behavior.emit_chunks {
-            let _ = app.emit("notes-chunk", serde_json::json!({
-                "sessionId": session_id,
-                "text": text,
-            }));
+            let _ = app.emit(
+                "notes-chunk",
+                serde_json::json!({
+                    "sessionId": session_id,
+                    "text": text,
+                }),
+            );
         }
     };
     let result = async {
@@ -5228,29 +5459,40 @@ async fn generate_notes_for_session(
         match settings.llm_provider.as_str() {
             "claude-cli" => {
                 let messages = notes_engine::build_notes_messages(
-                    &records, &template, &settings.transcription_locale,
+                    &records,
+                    &template,
+                    &settings.transcription_locale,
                 );
                 stream_notes_with_claude_cli(&settings, messages, on_chunk).await
             }
             "codex-cli" | "anthropic-api" => {
                 let messages = notes_engine::build_notes_messages(
-                    &records, &template, &settings.transcription_locale,
+                    &records,
+                    &template,
+                    &settings.transcription_locale,
                 );
-                let markdown = complete_with_settings(
-                    &settings, messages, 4096, LlmRequestKind::Notes,
-                ).await?;
+                let markdown =
+                    complete_with_settings(&settings, messages, 4096, LlmRequestKind::Notes)
+                        .await?;
                 on_chunk(markdown.clone());
                 Ok(markdown)
             }
             _ => {
                 let config = http_llm_config_for_provider(&settings, &settings.llm_provider);
                 notes_engine::generate_notes(
-                    &records, &template, &config.base_url, config.api_key.as_deref(),
-                    &config.model, &settings.transcription_locale, on_chunk,
-                ).await
+                    &records,
+                    &template,
+                    &config.base_url,
+                    config.api_key.as_deref(),
+                    &config.model,
+                    &settings.transcription_locale,
+                    on_chunk,
+                )
+                .await
             }
         }
-    }.await;
+    }
+    .await;
 
     // Strip any leaked Gemma channel tokens from the saved notes markdown.
     let result = if settings.llm_provider == "llama-server" {
@@ -5378,33 +5620,28 @@ pub fn suggestion_feedback(
     session_id: Option<String>,
     suggestion_id: String,
     helpful: bool,
+    reason: Option<String>,
     state: tauri::State<'_, Arc<AppState>>,
-) {
-    log::info!(
-        "suggestion_feedback: id={} helpful={}",
-        suggestion_id,
-        helpful
-    );
-
-    let session_id = session_id.or_else(|| {
-        let session_store = state.session_store.lock().unwrap();
-        session_store.current_session_id().map(str::to_owned)
-    });
-
-    if let Some(session_id) = session_id {
-        state
-            .session_store
-            .lock()
-            .unwrap()
-            .save_suggestion_feedback(
-                &session_id,
-                SuggestionFeedbackEntry {
-                    suggestion_id,
-                    helpful,
-                    created_at: chrono::Utc::now(),
-                },
-            );
+) -> Result<(), String> {
+    if let Some(value) = reason.as_deref() {
+        if !matches!(value, "useful" | "late" | "wrong" | "repeated" | "missed") {
+            return Err("Invalid feedback category".into());
+        }
     }
+    let store = state.session_store.lock().unwrap();
+    let id = session_id
+        .as_deref()
+        .or_else(|| store.current_session_id())
+        .ok_or("No meeting selected")?;
+    store.save_suggestion_feedback(
+        id,
+        SuggestionFeedbackEntry {
+            suggestion_id,
+            helpful,
+            reason,
+            created_at: chrono::Utc::now(),
+        },
+    )
 }
 
 #[tauri::command]
@@ -6060,7 +6297,10 @@ mod tests {
             fluid_audio_progress_pct("[fluidaudio] progress downloading 10/10 100%"),
             Some(90)
         );
-        assert_eq!(fluid_audio_progress_pct("[fluidaudio] progress compiling Encoder"), None);
+        assert_eq!(
+            fluid_audio_progress_pct("[fluidaudio] progress compiling Encoder"),
+            None
+        );
     }
 
     #[test]

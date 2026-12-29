@@ -6,6 +6,7 @@ interface Props {
   onSuggestionsEnabledChange: (enabled: boolean) => void;
   onSuggestionIntervalChange: (seconds: number) => void;
   compact?: boolean;
+  consultant?: boolean;
 }
 
 const CADENCE_OPTIONS = [
@@ -23,6 +24,7 @@ export function SuggestionControls({
   onSuggestionsEnabledChange,
   onSuggestionIntervalChange,
   compact = false,
+  consultant = false,
 }: Props) {
   return (
     <div
@@ -46,11 +48,12 @@ export function SuggestionControls({
             color: colors.text,
           }}
         >
-          Suggestions
+          {consultant ? "Insights after turns" : "Suggestions"}
         </span>
         {!compact && (
           <span style={{ fontSize: typography.sm, color: colors.textSecondary, lineHeight: 1.5 }}>
-            Turn live suggestions on or off and adjust how often ContextCall checks the conversation.
+            {consultant ? "Checks new turns as they finish. The interval is a backup check."
+              : "Turn live suggestions on or off and adjust how often ContextCall checks the conversation."}
           </span>
         )}
       </div>
@@ -83,7 +86,7 @@ export function SuggestionControls({
             color: suggestionsEnabled ? colors.text : colors.textMuted,
           }}
         >
-          <span>Every</span>
+          <span>{consultant ? "Backup" : "Every"}</span>
           <select
             value={String(suggestionIntervalSeconds)}
             onChange={(e) => onSuggestionIntervalChange(Math.max(30, Number(e.target.value) || 30))}

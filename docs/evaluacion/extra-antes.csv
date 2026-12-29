@@ -1,0 +1,21 @@
+grupo,objetivo,detectado,resultado,texto
+es,1,0,REVISAR,¿Quién más?
+es,1,1,OK,¿Y el costo?
+es,1,0,REVISAR,Se podría saber quién lo aprueba
+es,1,0,REVISAR,Nos podrías contar qué pasó
+es,1,1,OK,¿Con qué presupuesto?
+es,0,1,REVISAR,Como parte del proyecto analizamos costos
+es,0,1,REVISAR,Porque nos falta la aprobación
+es,0,1,REVISAR,Qué bueno que llegaron
+es,0,0,OK,Este viernes terminamos
+es,2,1+2,REVISAR,¿Tienen un mecanismo|para detectar cambios?
+en,1,0,REVISAR,Any blockers?
+en,1,0,REVISAR,Who else?
+en,1,0,REVISAR,I wonder if you could outline the budget
+en,1,0,REVISAR,Please explain that tradeoff
+en,1,1,OK,What about compliance?
+en,0,1,REVISAR,How we work has changed
+en,0,1,REVISAR,What a great idea
+en,0,1,REVISAR,When the call ended we sent the document
+en,0,0,OK,Our release was successful
+en,2,1+2,REVISAR,Would you mind|describing the architecture?

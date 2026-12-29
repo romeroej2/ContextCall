@@ -141,10 +141,30 @@ impl SessionStore {
         self.write_sidecar(&sidecar);
     }
 
-    pub fn save_suggestion_feedback(&self, session_id: &str, feedback: SuggestionFeedbackEntry) {
-        let mut sidecar = self.ensure_sidecar(session_id);
+    pub fn save_suggestion_feedback(
+        &self,
+        session_id: &str,
+        feedback: SuggestionFeedbackEntry,
+    ) -> Result<(), String> {
+        if !session_id.starts_with("session_")
+            || !session_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("Invalid session".into());
+        }
+        let mut sidecar = self
+            .load_sidecar(session_id)
+            .ok_or("Session metadata unavailable")?;
+        sidecar
+            .suggestion_feedback
+            .retain(|f| f.suggestion_id != feedback.suggestion_id);
         sidecar.suggestion_feedback.push(feedback);
-        self.write_sidecar(&sidecar);
+        let bytes = serde_json::to_vec_pretty(&sidecar).map_err(|e| e.to_string())?;
+        let path = self.sidecar_path(session_id);
+        let temp = path.with_extension("feedback.tmp");
+        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+        fs::rename(temp, path).map_err(|e| e.to_string())
     }
 
     fn sidecar_path(&self, session_id: &str) -> PathBuf {
@@ -290,6 +310,34 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
+    fn feedback_replaces_a_rating_in_the_same_session() {
+        let dir = tempdir().unwrap();
+        let mut store = SessionStore::new(dir.path().to_owned());
+        store.start_session();
+        let id = store.current_session_id().unwrap();
+        for reason in ["late", "useful"] {
+            store
+                .save_suggestion_feedback(
+                    id,
+                    SuggestionFeedbackEntry {
+                        suggestion_id: "first".into(),
+                        helpful: reason == "useful",
+                        reason: Some(reason.into()),
+                        created_at: Utc::now(),
+                    },
+                )
+                .unwrap();
+        }
+        let saved = store.load_sidecar(id).unwrap();
+        assert_eq!(saved.suggestion_feedback.len(), 1);
+        assert!(saved.suggestion_feedback[0].helpful);
+        assert_eq!(
+            saved.suggestion_feedback[0].reason.as_deref(),
+            Some("useful")
+        );
+    }
+
+    #[test]
     fn start_writes_jsonl_file() {
         let dir = tempdir().unwrap();
         let mut store = SessionStore::new(dir.path().to_path_buf());
@@ -317,6 +365,7 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         };
         store.append_record(&record).unwrap();
@@ -346,16 +395,23 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         };
-        store.append_record(&record(Speaker::Them, "Speaker 1")).unwrap();
+        store
+            .append_record(&record(Speaker::Them, "Speaker 1"))
+            .unwrap();
         store.append_record(&record(Speaker::You, "You")).unwrap();
-        store.append_record(&record(Speaker::Them, "Speaker 3")).unwrap();
+        store
+            .append_record(&record(Speaker::Them, "Speaker 3"))
+            .unwrap();
         store
             .relabel_them_records(&[(1, "speaker_0".into(), "Speaker 1".into())])
             .unwrap();
         // Appending still works after the rewrite.
-        store.append_record(&record(Speaker::Them, "Speaker 2")).unwrap();
+        store
+            .append_record(&record(Speaker::Them, "Speaker 2"))
+            .unwrap();
         let id = store.current_session_id().unwrap().to_string();
         store.end_session();
 
@@ -384,6 +440,7 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         };
 
@@ -410,6 +467,7 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         };
         store.append_record(&record).unwrap();

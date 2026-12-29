@@ -1,5 +1,27 @@
 use crate::models::{MeetingTemplate, SessionRecord};
 
+/// Live prompts can use a different language from the recorded meeting.
+pub fn live_language_instruction(locale: &str) -> String {
+    let locale = locale.trim().to_ascii_lowercase();
+    let name = match locale.as_str() {
+        "es-mx" => "Spanish (Mexico)",
+        "es-co" => "Spanish (Colombia)",
+        "es-es" => "Spanish (Spain)",
+        "en-us" => "English (US)",
+        "en-gb" => "English (UK)",
+        "pt-br" => "Portuguese (Brazil)",
+        "pt-pt" => "Portuguese (Portugal)",
+        other => match other.split('-').next().unwrap_or_default() {
+            "es" => "Spanish",
+            "en" => "English",
+            "" | "auto" => return "Match the language of the current speaker.".into(),
+            code if code.len() <= 3 && code.bytes().all(|b| b.is_ascii_alphabetic()) => code,
+            _ => return "Match the language of the current speaker.".into(),
+        },
+    };
+    format!("Always answer in {name}, even if the transcript contains other languages. Preserve control tokens and JSON keys.")
+}
+
 /// Returns a language instruction string to append to LLM prompts.
 /// Empty string means no instruction needed (e.g. auto-detect or English).
 pub fn language_response_instruction(locale: &str) -> String {
@@ -100,6 +122,7 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         }
     }

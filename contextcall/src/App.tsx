@@ -8,6 +8,8 @@ import type {
   SessionDetails,
   SttStatus,
 } from "./types";
+import { meetingLanguages, type MeetingOverrides } from "./meetingLanguages";
+import { MeetingControls } from "./components/MeetingControls";
 import { CaptureCapsuleContainer } from "./components/CaptureCapsuleContainer";
 import { SaveRecordingModal } from "./components/SaveRecordingModal";
 import { NotesView } from "./components/NotesView";
@@ -133,6 +135,8 @@ function App() {
   const [modelState, setModelState] = useState<ModelState>("checking");
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [modelError, setModelError] = useState<string | null>(null);
+  const starting = useRef(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
@@ -160,6 +164,7 @@ function App() {
     latestVersion: null,
     releaseUrl: LATEST_RELEASE_URL,
   });
+  const [meeting, setMeeting] = useState<MeetingOverrides>({});
   const [saveRecording, setSaveRecording] = useState(false);
   const [recordingFiles, setRecordingFiles] = useState<{ micPath: string; sysPath: string } | null>(null);
   const [pushToTalkButtonHeld, setPushToTalkButtonHeld] = useState(false);
@@ -295,6 +300,7 @@ function App() {
     setSwitchingProject(true);
     try {
       const updated = await invoke<AppSettings>("select_project", { projectId, name });
+      setMeeting({});
       setSettings(updated);
       liveSessionStore.resetSession();
       currentSessionIdRef.current = undefined;
@@ -497,8 +503,11 @@ function App() {
   };
 
   const handleStart = async () => {
+    if (starting.current || switchingProject || isRunning || isImporting || isStopping) return;
+    starting.current = true;
+    setIsStarting(true);
     try {
-      const sessionId = await invoke<string>("start_transcription", { saveRecording });
+      const sessionId = await invoke<string>("start_transcription", { saveRecording, ...meeting });
       setCurrentSessionId(sessionId);
       liveSessionStore.resetSession();
       setCurrentSessionNotes(null);
@@ -510,6 +519,9 @@ function App() {
       setActiveDrawer(null);
     } catch (e) {
       alert(`Failed to start: ${e}`);
+    } finally {
+      starting.current = false;
+      setIsStarting(false);
     }
   };
 
@@ -529,6 +541,7 @@ function App() {
 
     try {
       await invoke("stop_transcription");
+      setMeeting({});
       setIsRunning(false);
 
       // Finalize WAV files and show save modal if recording was enabled
@@ -723,7 +736,7 @@ function App() {
 
   const kbConnected = !!(settings?.obsidianVaultPath || settings?.kbFolderPath
     || settings?.interviewContextFolder || settings?.documentFolders.length);
-  const projectLocked = isRunning || isStopping || isImporting || switchingProject;
+  const projectLocked = isStarting || isRunning || isStopping || isImporting || switchingProject;
 
   const navItems = [
     {
@@ -734,13 +747,12 @@ function App() {
       shortLabel: "Tx",
       icon: "transcript" as const,
     },
-    // Interview answers live in the main pane, so the Ideas drawer would only duplicate them.
-    ...(interviewModeEnabled
+    ...(interviewModeEnabled && !consultantProfile
       ? []
       : [
           {
             key: "suggestions" as const,
-            label: "Ideas",
+            label: consultantProfile && interviewModeEnabled ? "Insights" : "Ideas",
             shortLabel: "Sg",
             icon: "ideas" as const,
             badge: suggestionCount > 0 ? suggestionCount : undefined,
@@ -759,8 +771,10 @@ function App() {
   ];
   const drawerMeta: Record<DrawerKey, { title: string; subtitle: string }> = {
     suggestions: {
-      title: "Suggestions",
-      subtitle: "Live talking points and smart questions without losing the transcript.",
+      title: consultantProfile && interviewModeEnabled ? "Insights" : "Suggestions",
+      subtitle: consultantProfile && interviewModeEnabled
+        ? "Automatic observations from the live discussion."
+        : "Live talking points and smart questions without losing the transcript.",
     },
     notes: {
       title: "Notes",
@@ -812,7 +826,7 @@ function App() {
         setActiveDrawer((previous) => (previous === key ? null : key));
       }}
       onCloseDrawer={() => setActiveDrawer(null)}
-      captureCapsule={
+      captureCapsule={<>
         <CaptureCapsuleContainer
           isRunning={isRunning}
           isImporting={isImporting}
@@ -821,6 +835,7 @@ function App() {
           onStop={handleStop}
           onImport={handleImport}
           disabled={
+            isStarting ||
             isStopping ||
             isImporting ||
             switchingProject ||
@@ -835,7 +850,14 @@ function App() {
           micCalibrationRms={settings?.micCalibrationRms ?? null}
           micThresholdMultiplier={settings?.micThresholdMultiplier ?? 0.6}
         />
-      }
+        {settings && !isImporting && (
+          <MeetingControls openProfile={() => {
+            setActiveDrawer("settings");
+            window.dispatchEvent(new Event("contextcall-project-settings"));
+          }} key={settings.activeProjectId ?? "default"} settings={settings}
+            meeting={meeting} starting={isStarting} onChange={setMeeting} running={isRunning} locked={projectLocked} />
+        )}
+      </>}
       statusBanner={
         stopStatusMessage ? (
           <div
@@ -896,9 +918,16 @@ function App() {
       }
       transcriptPanel={
         interviewModeEnabled ? (
-          <InterviewWorkspace currentSessionId={currentSessionId} isRecording={isRunning} consultant={consultantProfile} />
+          <InterviewWorkspace
+            spanish={meetingLanguages(settings, meeting).response.startsWith("es")}
+            onShowInsights={() => setActiveDrawer("suggestions")}
+            currentSessionId={currentSessionId}
+            isRecording={isRunning && !isStopping && !isImporting}
+            automatic={settings?.interviewAutoAnswer ?? false}
+            consultant={consultantProfile}
+          />
         ) : (
-          <TranscriptWorkspace currentSessionId={currentSessionId} />
+          <TranscriptWorkspace currentSessionId={currentSessionId} isRecording={isRunning && !isImporting && !isStopping} />
         )
       }
       drawerContent={
@@ -918,6 +947,7 @@ function App() {
             <SuggestionsDrawer
               currentSessionId={currentSessionId}
               kbConnected={kbConnected}
+              consultant={interviewModeEnabled && consultantProfile}
               suggestionsEnabled={settings?.suggestionsEnabled ?? true}
               suggestionIntervalSeconds={settings?.suggestionIntervalSeconds ?? 30}
               onSuggestionsEnabledChange={(enabled) =>

@@ -1,0 +1,21 @@
+grupo	objetivo	texto
+es	1	¿Quién más?
+es	1	¿Y el costo?
+es	1	Se podría saber quién lo aprueba
+es	1	Nos podrías contar qué pasó
+es	1	¿Con qué presupuesto?
+es	0	Como parte del proyecto analizamos costos
+es	0	Porque nos falta la aprobación
+es	0	Qué bueno que llegaron
+es	0	Este viernes terminamos
+es	2	¿Tienen un mecanismo|para detectar cambios?
+en	1	Any blockers?
+en	1	Who else?
+en	1	I wonder if you could outline the budget
+en	1	Please explain that tradeoff
+en	1	What about compliance?
+en	0	How we work has changed
+en	0	What a great idea
+en	0	When the call ended we sent the document
+en	0	Our release was successful
+en	2	Would you mind|describing the architecture?

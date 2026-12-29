@@ -51,6 +51,14 @@ export function SettingsView({
   const [activeTab, setActiveTab] = useState<SettingTab>("audio");
   const [copilotDraft, setCopilotDraft] = useState<CopilotDraft>({});
   const [settingsQuery, setSettingsQuery] = useState("");
+  useEffect(() => {
+    const showProject = () => {
+      setSettingsQuery("");
+      setActiveTab("projects");
+    };
+    window.addEventListener("contextcall-project-settings", showProject);
+    return () => window.removeEventListener("contextcall-project-settings", showProject);
+  }, []);
   const { showAdvanced, setShowAdvanced } = useSettingsDisclosure();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);

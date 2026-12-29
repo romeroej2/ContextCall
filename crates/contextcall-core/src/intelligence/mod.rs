@@ -7,5 +7,6 @@ pub mod embedding_client;
 pub mod interview_engine;
 pub mod knowledge_base;
 pub mod llm_client;
+pub mod meeting_guide;
 pub mod notes_engine;
 pub mod suggestion_engine;

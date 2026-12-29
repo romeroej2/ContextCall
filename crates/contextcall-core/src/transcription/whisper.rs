@@ -37,9 +37,10 @@ impl WhisperManager {
         params.set_suppress_blank(true);
 
         // whisper.cpp requires at least 1 second (16 000 samples at 16 kHz).
-        // Use 16 100 (one VAD chunk above the boundary) to avoid any off-by-one
-        // in whisper's internal duration check.
-        const MIN_SAMPLES: usize = 16_100;
+        // Whisper checks feature frames after windowing. At 16,100 samples
+        // short follow-ups can still yield zero frames of decoded speech.
+        // Add two 100 ms chunks after the one-second floor.
+        const MIN_SAMPLES: usize = 19_200;
         let padded;
         let samples = if samples.len() < MIN_SAMPLES {
             padded = {

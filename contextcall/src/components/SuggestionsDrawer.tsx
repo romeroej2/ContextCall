@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import type { KBResult, Suggestion } from "../types";
 import { liveSessionStore, useLiveSessionStore } from "../hooks/useLiveSessionStore";
 import { SuggestionsView } from "./SuggestionsView";
@@ -7,6 +6,7 @@ import { SuggestionsView } from "./SuggestionsView";
 interface SuggestionsDrawerProps {
   currentSessionId?: string;
   kbConnected: boolean;
+  consultant: boolean;
   suggestionsEnabled: boolean;
   suggestionIntervalSeconds: number;
   onSuggestionsEnabledChange: (enabled: boolean) => void;
@@ -16,6 +16,7 @@ interface SuggestionsDrawerProps {
 export function SuggestionsDrawer({
   currentSessionId,
   kbConnected,
+  consultant,
   suggestionsEnabled,
   suggestionIntervalSeconds,
   onSuggestionsEnabledChange,
@@ -27,13 +28,8 @@ export function SuggestionsDrawer({
   const handleDismiss = useCallback(
     (id: string) => {
       liveSessionStore.dismissSuggestion(id);
-      invoke("suggestion_feedback", {
-        sessionId: currentSessionId,
-        suggestionId: id,
-        helpful: false,
-      }).catch(console.error);
     },
-    [currentSessionId],
+    [],
   );
 
   const handleInjectTest = useCallback(
@@ -50,10 +46,12 @@ export function SuggestionsDrawer({
 
   return (
     <SuggestionsView
+      sessionId={currentSessionId}
       compact
       suggestions={suggestions}
       isGenerating={suggestionStatus.isGenerating}
       kbConnected={kbConnected}
+      consultant={consultant}
       analysisError={suggestionStatus.error}
       lastCheckedAt={suggestionStatus.lastCheckedAt}
       lastCheckSurfaced={suggestionStatus.lastCheckSurfaced}

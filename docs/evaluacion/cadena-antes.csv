@@ -1,0 +1,97 @@
+grupo,objetivo,detectado,resultado,texto
+es-v3,1,0,REVISAR,Porque
+es-v3,1,0,REVISAR,Quanto cuesta?
+es-v3,1,0,REVISAR,Quem autoriza?
+es-v3,1,0,REVISAR,¿Para cuándo?
+es-v3,0,0,OK,No hemos aprobado el cambio de alcance.
+es-v3,0,0,OK,El monto bajó de 15 a 13 millones de pesos.
+es-v3,0,0,OK,Lucía confirmó que la entrega queda para el jueves.
+es-v3,1,1,OK,¿Me podrías explicar cómo resolvieron la migración?
+es-v3,0,0,OK,El proveedor todavía no ha firmado el contrato.
+es-v3,0,0,OK,Necesitamos hacer el rollback antes del release.
+es-v3,0,0,OK,El equipo de backend está revisando el pipeline.
+es-v3,1,1,OK,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+es-v3,1,0,REVISAR,Por quê?
+es-v3,1,0,REVISAR,¿Cuánto cuesta?
+es-v3,1,0,REVISAR,¿Quién autoriza?
+es-v3,1,0,REVISAR,Para cuando?
+es-v3,0,0,OK,No hemos aprobado el cambio de alcance.
+es-v3,0,0,OK,El monto bajó de 15 a 13 millones de pesos.
+es-v3,0,0,OK,Lucía confirmó que la entrega queda para el jueves.
+es-v3,1,1,OK,¿Me podrías explicar cómo resolvieron la migración?
+es-v3,0,0,OK,El proveedor todavía no ha firmado el contrato.
+es-v3,0,0,OK,Necesitamos hacer el rollback antes del release.
+es-v3,0,0,OK,El equipo de backend está revisando el pipeline.
+es-v3,1,1,OK,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+es-ultra,1,0,REVISAR,Porque
+es-ultra,1,0,REVISAR,Quanto cuesta?
+es-ultra,1,0,REVISAR,Quien autoriza?
+es-ultra,1,0,REVISAR,¿Para cuándo?
+es-ultra,0,0,OK,No hemos aprobado el cambio de alcance.
+es-ultra,0,0,OK,El monto bajó de 15 a 13 millones de pesos.
+es-ultra,0,0,OK,Lucía confirmó que la entrega queda para el jueves.
+es-ultra,1,1,OK,¿Me podrías explicar cómo resolvieron la migración?
+es-ultra,0,0,OK,El proveedor todavía no ha firmado el contrato.
+es-ultra,0,0,OK,Necesitamos hacer el rollback antes del release.
+es-ultra,0,0,OK,El equipo de backend está revisando el pipeline.
+es-ultra,1,1,OK,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+es-ultra,1,0,REVISAR,Porque
+es-ultra,1,0,REVISAR,¿Cuánto cuesta?
+es-ultra,1,0,REVISAR,¿Quién autoriza?
+es-ultra,1,0,REVISAR,¿Para cuándo?
+es-ultra,0,0,OK,No hemos aprobado el cambio de alcance.
+es-ultra,0,0,OK,El monto bajó de 15 a 13 millones de pesos.
+es-ultra,0,0,OK,Lucía confirmó que la entrega queda para el jueves.
+es-ultra,1,1,OK,¿Me podrías explicar cómo resolvieron la migración?
+es-ultra,0,0,OK,El proveedor todavía no ha firmado el contrato.
+es-ultra,0,0,OK,Necesitamos hacer el rollback antes del release.
+es-ultra,0,0,OK,El equipo de backend está revisando el pipeline.
+es-ultra,1,1,OK,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+en-v3,1,0,REVISAR,Why?
+en-v3,1,0,REVISAR,How much?
+en-v3,1,0,REVISAR,Who approves?
+en-v3,1,0,REVISAR,By when?
+en-v3,0,0,OK,We have not approved the scope change.
+en-v3,0,0,OK,The amount dropped from 15 to 13 million pesos.
+en-v3,0,0,OK,Lucy confirmed that delivery is scheduled for Thursday.
+en-v3,1,1,OK,Could you explain how you handled the migration?
+en-v3,0,0,OK,The vendor has not signed the contract yet.
+en-v3,0,0,OK,We need to roll back before the release.
+en-v3,0,0,OK,The back end team is reviewing the pipeline.
+en-v3,1,1,OK,Can we move the sprint to Friday without affecting the budget?
+en-v3,1,0,REVISAR,Why?
+en-v3,1,0,REVISAR,How much?
+en-v3,1,0,REVISAR,Who approves?
+en-v3,1,0,REVISAR,By when?
+en-v3,0,0,OK,We have not approved the scope change.
+en-v3,0,0,OK,The amount dropped from 15 to 13 million pesos.
+en-v3,0,0,OK,Lucy confirmed that delivery is scheduled for Thursday.
+en-v3,1,1,OK,Could you explain how you handled the migration?
+en-v3,0,0,OK,The vendor has not signed the contract yet.
+en-v3,0,0,OK,We need to roll back before the release.
+en-v3,0,0,OK,The backend team is reviewing the pipeline.
+en-v3,1,1,OK,Can we move the sprint to Friday without affecting the budget?
+en-ultra,1,0,REVISAR,Why?
+en-ultra,1,0,REVISAR,How much?
+en-ultra,1,0,REVISAR,Who approves?
+en-ultra,1,0,REVISAR,By when?
+en-ultra,0,0,OK,We have not approved the scope change.
+en-ultra,0,0,OK,The amount dropped from 15 to 13 million pesos.
+en-ultra,0,0,OK,Lucy confirmed that delivery is scheduled for Thursday.
+en-ultra,1,1,OK,Could you explain how you handled the migration?
+en-ultra,0,0,OK,The vendor has not signed the contract yet.
+en-ultra,0,0,OK,We need to roll back before the release.
+en-ultra,0,0,OK,The back-end team is reviewing the pipeline.
+en-ultra,1,1,OK,Can we move the sprint to Friday without affecting the budget?
+en-ultra,1,0,REVISAR,Why?
+en-ultra,1,0,REVISAR,How much?
+en-ultra,1,0,REVISAR,Who approves?
+en-ultra,1,0,REVISAR,By when?
+en-ultra,0,0,OK,We have not approved the scope change.
+en-ultra,0,0,OK,The amount dropped from 15 to 13 million pesos.
+en-ultra,0,0,OK,Lucy confirmed that delivery is scheduled for Thursday.
+en-ultra,1,1,OK,Could you explain how you handled the migration?
+en-ultra,0,0,OK,The vendor has not signed the contract yet.
+en-ultra,0,0,OK,We need to roll back before the release.
+en-ultra,0,0,OK,The back-end team is reviewing the pipeline.
+en-ultra,1,1,OK,Can we move the sprint to Friday without affecting the budget?

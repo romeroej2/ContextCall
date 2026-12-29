@@ -1,0 +1,97 @@
+modelo,pista,voz,grupo,segundos,ms,errores,palabras,referencia,texto
+v3,es,Paulina,breve,0.743,33.17,2,2,¿Por qué?,Porque
+v3,es,Paulina,breve,1.087,35.85,1,2,¿Cuánto cuesta?,Quanto cuesta?
+v3,es,Paulina,breve,1.149,35.0,1,2,¿Quién autoriza?,Quem autoriza?
+v3,es,Paulina,breve,0.987,37.11,0,2,¿Para cuándo?,¿Para cuándo?
+v3,es,Paulina,negocio,2.632,42.92,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+v3,es,Paulina,negocio,3.26,46.21,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+v3,es,Paulina,negocio,3.248,43.18,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+v3,es,Paulina,negocio,3.397,46.27,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+v3,es,Paulina,negocio,3.062,42.49,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+v3,es,Paulina,mixto,3.085,42.88,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+v3,es,Paulina,mixto,3.109,41.81,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+v3,es,Paulina,mixto,3.971,47.57,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+v3,es,Mónica,breve,0.549,33.83,1,2,¿Por qué?,Por quê?
+v3,es,Mónica,breve,0.921,35.65,0,2,¿Cuánto cuesta?,¿Cuánto cuesta?
+v3,es,Mónica,breve,1.002,35.83,0,2,¿Quién autoriza?,¿Quién autoriza?
+v3,es,Mónica,breve,0.758,33.26,1,2,¿Para cuándo?,Para cuando?
+v3,es,Mónica,negocio,2.11,39.92,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+v3,es,Mónica,negocio,2.678,43.53,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+v3,es,Mónica,negocio,2.573,42.13,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+v3,es,Mónica,negocio,2.863,43.67,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+v3,es,Mónica,negocio,2.411,42.71,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+v3,es,Mónica,mixto,2.526,41.61,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+v3,es,Mónica,mixto,2.492,41.62,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+v3,es,Mónica,mixto,3.161,44.67,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+v3,en,Paulina,breve,0.743,31.33,2,2,¿Por qué?,Porque
+v3,en,Paulina,breve,1.087,33.24,1,2,¿Cuánto cuesta?,Quanto cuesta?
+v3,en,Paulina,breve,1.149,33.98,1,2,¿Quién autoriza?,Quem autoriza?
+v3,en,Paulina,breve,0.987,34.85,0,2,¿Para cuándo?,¿Para cuándo?
+v3,en,Paulina,negocio,2.632,39.13,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+v3,en,Paulina,negocio,3.26,43.95,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+v3,en,Paulina,negocio,3.248,41.32,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+v3,en,Paulina,negocio,3.397,43.47,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+v3,en,Paulina,negocio,3.062,42.07,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+v3,en,Paulina,mixto,3.085,41.64,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+v3,en,Paulina,mixto,3.109,41.52,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+v3,en,Paulina,mixto,3.971,44.83,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+v3,en,Mónica,breve,0.549,38.1,1,2,¿Por qué?,Por quê?
+v3,en,Mónica,breve,0.921,43.16,0,2,¿Cuánto cuesta?,¿Cuánto cuesta?
+v3,en,Mónica,breve,1.002,41.92,0,2,¿Quién autoriza?,¿Quién autoriza?
+v3,en,Mónica,breve,0.758,36.97,1,2,¿Para cuándo?,Para cuando?
+v3,en,Mónica,negocio,2.11,48.53,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+v3,en,Mónica,negocio,2.678,51.27,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+v3,en,Mónica,negocio,2.573,43.22,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+v3,en,Mónica,negocio,2.863,54.48,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+v3,en,Mónica,negocio,2.411,57.17,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+v3,en,Mónica,mixto,2.526,55.2,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+v3,en,Mónica,mixto,2.492,49.63,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+v3,en,Mónica,mixto,3.161,56.41,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+ultra,es,Paulina,breve,0.743,39.74,2,2,¿Por qué?,Porque
+ultra,es,Paulina,breve,1.087,38.94,1,2,¿Cuánto cuesta?,Quanto cuesta?
+ultra,es,Paulina,breve,1.149,47.31,1,2,¿Quién autoriza?,Quien autoriza?
+ultra,es,Paulina,breve,0.987,48.27,0,2,¿Para cuándo?,¿Para cuándo?
+ultra,es,Paulina,negocio,2.632,53.27,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+ultra,es,Paulina,negocio,3.26,56.14,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+ultra,es,Paulina,negocio,3.248,55.96,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+ultra,es,Paulina,negocio,3.397,61.09,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+ultra,es,Paulina,negocio,3.062,51.4,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+ultra,es,Paulina,mixto,3.085,58.62,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+ultra,es,Paulina,mixto,3.109,59.78,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+ultra,es,Paulina,mixto,3.971,62.24,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+ultra,es,Mónica,breve,0.549,38.51,2,2,¿Por qué?,Porque
+ultra,es,Mónica,breve,0.921,45.01,0,2,¿Cuánto cuesta?,¿Cuánto cuesta?
+ultra,es,Mónica,breve,1.002,43.01,0,2,¿Quién autoriza?,¿Quién autoriza?
+ultra,es,Mónica,breve,0.758,42.55,0,2,¿Para cuándo?,¿Para cuándo?
+ultra,es,Mónica,negocio,2.11,44.76,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+ultra,es,Mónica,negocio,2.678,56.86,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+ultra,es,Mónica,negocio,2.573,54.44,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+ultra,es,Mónica,negocio,2.863,53.95,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+ultra,es,Mónica,negocio,2.411,57.68,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+ultra,es,Mónica,mixto,2.526,52.07,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+ultra,es,Mónica,mixto,2.492,51.92,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+ultra,es,Mónica,mixto,3.161,56.85,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+ultra,en,Paulina,breve,0.743,37.16,2,2,¿Por qué?,Porque
+ultra,en,Paulina,breve,1.087,38.17,1,2,¿Cuánto cuesta?,Quanto cuesta?
+ultra,en,Paulina,breve,1.149,40.06,1,2,¿Quién autoriza?,Quien autoriza?
+ultra,en,Paulina,breve,0.987,41.75,0,2,¿Para cuándo?,¿Para cuándo?
+ultra,en,Paulina,negocio,2.632,44.8,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+ultra,en,Paulina,negocio,3.26,50.0,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+ultra,en,Paulina,negocio,3.248,49.83,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+ultra,en,Paulina,negocio,3.397,69.51,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+ultra,en,Paulina,negocio,3.062,64.21,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+ultra,en,Paulina,mixto,3.085,57.15,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+ultra,en,Paulina,mixto,3.109,49.23,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+ultra,en,Paulina,mixto,3.971,55.06,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?
+ultra,en,Mónica,breve,0.549,39.62,2,2,¿Por qué?,Porque
+ultra,en,Mónica,breve,0.921,47.24,0,2,¿Cuánto cuesta?,¿Cuánto cuesta?
+ultra,en,Mónica,breve,1.002,52.87,0,2,¿Quién autoriza?,¿Quién autoriza?
+ultra,en,Mónica,breve,0.758,54.6,0,2,¿Para cuándo?,¿Para cuándo?
+ultra,en,Mónica,negocio,2.11,67.61,0,7,No hemos aprobado el cambio de alcance.,No hemos aprobado el cambio de alcance.
+ultra,en,Mónica,negocio,2.678,98.43,2,10,El monto bajó de quince a trece millones de pesos.,El monto bajó de 15 a 13 millones de pesos.
+ultra,en,Mónica,negocio,2.573,59.09,0,9,Lucía confirmó que la entrega queda para el jueves.,Lucía confirmó que la entrega queda para el jueves.
+ultra,en,Mónica,negocio,2.863,70.27,0,7,Me podrías explicar cómo resolvieron la migración.,¿Me podrías explicar cómo resolvieron la migración?
+ultra,en,Mónica,negocio,2.411,61.45,0,8,El proveedor todavía no ha firmado el contrato.,El proveedor todavía no ha firmado el contrato.
+ultra,en,Mónica,mixto,2.526,52.36,0,7,Necesitamos hacer el rollback antes del release.,Necesitamos hacer el rollback antes del release.
+ultra,en,Mónica,mixto,2.492,56.5,0,8,El equipo de backend está revisando el pipeline.,El equipo de backend está revisando el pipeline.
+ultra,en,Mónica,mixto,3.161,51.88,0,10,¿Podemos mover el sprint al viernes sin afectar el presupuesto?,¿Podemos mover el sprint al viernes sin afectar el presupuesto?

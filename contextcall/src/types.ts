@@ -13,7 +13,7 @@ export interface Utterance {
 
 export interface Suggestion {
   id: string;
-  kind: "knowledge_base" | "smart_question";
+  kind: "knowledge_base" | "smart_question" | "insight";
   text: string;
   timestamp: string;
   kbHits: KBResult[];
@@ -27,9 +27,19 @@ export interface KBResult {
   score: number;
 }
 
+export interface MeetingGuide {
+  focus: string;
+  objective: string;
+  glossary: string;
+  useDocuments: boolean;
+}
+
 export interface AppSettings {
+  meetingGuide: MeetingGuide;
   selectedModel: string;
   transcriptionLocale: string;
+  projectListenLocale: string;
+  responseLocale: string;
   transcriptionModel: string;
   whisperModel: string;
   sttProvider: string;

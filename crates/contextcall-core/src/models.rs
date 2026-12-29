@@ -111,6 +111,7 @@ pub struct SuggestionDecision {
 pub enum SuggestionKind {
     KnowledgeBase,
     SmartQuestion,
+    Insight,
 }
 
 // ── KBResult ──────────────────────────────────────────────────────────────────
@@ -173,6 +174,9 @@ impl Suggestion {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionRecord {
+    /// A forced VAD cut, not a turn boundary. Older sessions only have finals.
+    #[serde(default)]
+    pub continues: bool,
     pub speaker: Speaker,
     #[serde(default)]
     pub participant_id: Option<String>,
@@ -289,6 +293,8 @@ pub struct EnhancedNotes {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SuggestionFeedbackEntry {
+    #[serde(default)]
+    pub reason: Option<String>,
     pub suggestion_id: String,
     pub helpful: bool,
     pub created_at: DateTime<Utc>,
@@ -352,6 +358,7 @@ mod tests {
             kb_hits: None,
             suggestion_decision: None,
             surfaced_suggestion_text: None,
+            continues: false,
             conversation_state_summary: None,
         };
         let json = serde_json::to_string(&r).unwrap();

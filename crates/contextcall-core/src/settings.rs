@@ -1,3 +1,4 @@
+use crate::intelligence::meeting_guide::MeetingGuide;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -13,6 +14,12 @@ pub enum MicCaptureMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotProfile {
+    #[serde(default)]
+    meeting_guide: MeetingGuide,
+    #[serde(default)]
+    listen_locale: String,
+    #[serde(default)]
+    response_locale: String,
     enabled: bool,
     backend: String,
     role: String,
@@ -69,6 +76,15 @@ pub struct AppSettings {
 
     #[serde(default = "default_locale", alias = "transcription_locale")]
     pub transcription_locale: String,
+    #[serde(default)]
+    pub project_listen_locale: String,
+    #[serde(default)]
+    pub meeting_guide: MeetingGuide,
+    /// Empty inherits the listening locale. "auto" follows the conversation.
+    #[serde(default)]
+    pub response_locale: String,
+    #[serde(skip)]
+    pub meeting_response_locale: Option<String>,
 
     #[serde(default = "default_transcription_model", alias = "transcription_model")]
     pub transcription_model: String,
@@ -325,8 +341,42 @@ pub struct AppSettings {
 }
 
 impl AppSettings {
+    pub fn for_meeting(&self, listen: Option<String>, answer: Option<String>) -> Self {
+        let mut session = self.clone();
+        if let Some(locale) = listen {
+            session.transcription_locale = locale;
+        } else if !self.project_listen_locale.is_empty() {
+            session.transcription_locale = self.project_listen_locale.clone();
+        }
+        session.meeting_response_locale = answer;
+        session
+    }
+
+    pub fn answer_locale(&self) -> &str {
+        let selected = self
+            .meeting_response_locale
+            .as_deref()
+            .unwrap_or(&self.response_locale);
+        if selected.is_empty() {
+            &self.transcription_locale
+        } else {
+            selected
+        }
+    }
+
+    pub fn is_consultant_mode(&self) -> bool {
+        self.interview_mode_enabled && self.interview_role == "consultant"
+    }
+
+    pub fn allows_live_suggestions(&self) -> bool {
+        !self.interview_mode_enabled || self.is_consultant_mode()
+    }
+
     fn copilot_profile(&self) -> CopilotProfile {
         CopilotProfile {
+            meeting_guide: self.meeting_guide.clone(),
+            listen_locale: self.project_listen_locale.clone(),
+            response_locale: self.response_locale.clone(),
             enabled: self.interview_mode_enabled,
             backend: self.interview_backend.clone(),
             role: self.interview_role.clone(),
@@ -340,6 +390,9 @@ impl AppSettings {
     }
 
     fn apply_copilot_profile(&mut self, profile: CopilotProfile) {
+        self.meeting_guide = profile.meeting_guide;
+        self.project_listen_locale = profile.listen_locale;
+        self.response_locale = profile.response_locale;
         self.interview_mode_enabled = profile.enabled;
         self.interview_backend = profile.backend;
         self.interview_role = profile.role;
@@ -545,6 +598,10 @@ impl Default for AppSettings {
         Self {
             selected_model: default_model(),
             transcription_locale: default_locale(),
+            meeting_guide: MeetingGuide::default(),
+            project_listen_locale: String::new(),
+            response_locale: String::new(),
+            meeting_response_locale: None,
             transcription_model: default_transcription_model(),
             input_device_name: None,
             whisper_model: default_whisper_model(),
@@ -826,6 +883,10 @@ mod tests {
         settings.interview_auto_answer = false;
         settings.interview_fast_model = "sonnet".into();
         settings.interview_deep_enabled = false;
+        settings.response_locale = "es-MX".into();
+        settings.meeting_guide.focus = "decision".into();
+        settings.meeting_guide.glossary = "Mesa Azul".into();
+        settings.meeting_guide.use_documents = true;
         settings.interview_job_description = "Migrate the client database".into();
         settings.remember_active_project_settings();
         settings.save_to(path.clone());
@@ -839,6 +900,7 @@ mod tests {
         assert_eq!(saved_client.sources.copilot, Some(loaded.copilot_profile()));
         loaded.select_project(None).unwrap();
         assert!(loaded.interview_mode_enabled);
+        assert_eq!(loaded.meeting_guide, MeetingGuide::default());
         assert_eq!(loaded.interview_role, "interview");
         assert_eq!(
             loaded.interview_resume_path.as_deref(),
@@ -849,6 +911,9 @@ mod tests {
         loaded.select_project(Some(client)).unwrap();
         assert_eq!(loaded.interview_role, "consultant");
         assert_eq!(loaded.interview_backend, "anthropic-api");
+        assert_eq!(loaded.meeting_guide.focus, "decision");
+        assert!(loaded.meeting_guide.use_documents);
+        assert_eq!(loaded.answer_locale(), "es-MX");
         assert_eq!(loaded.interview_fast_model, "sonnet");
         assert!(!loaded.interview_auto_answer);
         assert!(!loaded.interview_deep_enabled);
@@ -858,6 +923,27 @@ mod tests {
             "Migrate the client database"
         );
         assert_eq!(loaded.claude_cli_path, "/opt/local/bin/claude");
+    }
+
+    #[test]
+    fn meeting_language_is_temporary_and_legacy_defaults_follow_input() {
+        let mut s = AppSettings::default();
+        s.transcription_locale = "en-US".into();
+        assert_eq!(s.answer_locale(), "en-US");
+        s.project_listen_locale = "es-CO".into();
+        assert_eq!(s.for_meeting(None, None).answer_locale(), "es-CO");
+        let session = s.for_meeting(Some("es-MX".into()), Some("en-US".into()));
+        assert_eq!(session.transcription_locale, "es-MX");
+        assert_eq!(session.answer_locale(), "en-US");
+        assert_eq!(s.transcription_locale, "en-US");
+        s.response_locale = "es-MX".into();
+        s.meeting_response_locale = Some("en-GB".into());
+        assert_eq!(s.answer_locale(), "en-GB");
+        let saved = serde_json::to_string(&s).unwrap();
+        let restored: AppSettings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.answer_locale(), "es-MX");
+        s.meeting_response_locale = Some(String::new());
+        assert_eq!(s.answer_locale(), "en-US");
     }
 
     #[test]

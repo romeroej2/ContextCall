@@ -5,7 +5,7 @@
 //! `ConversationSession`s and streams their events to the UI.
 
 use crate::intelligence::conversation::ContentBlock;
-use crate::intelligence::notes_engine::language_response_instruction;
+use crate::intelligence::notes_engine::live_language_instruction;
 use crate::models::Speaker;
 use base64::Engine as _;
 use std::path::Path;
@@ -45,7 +45,7 @@ pub struct InterviewProfile {
     pub resume: Option<ContentBlock>,
     pub job_description: String,
     pub extra_context: String,
-    /// BCP-47 locale from transcription settings ("auto" or empty = match the interviewer).
+    /// BCP-47 live response locale ("auto" or empty = match the interviewer).
     pub response_language: String,
 }
 
@@ -180,19 +180,8 @@ For each question:\n\
 }
 
 fn append_language(prompt: &mut String, language: &str) {
-    let locale = language.trim().to_ascii_lowercase();
-    if locale.starts_with("en") {
-        // Pinned to English: never follow speech-to-text that misdetects the language.
-        prompt.push_str("\nAlways answer in English, even if the transcript contains other languages.");
-        return;
-    }
-    let instruction = language_response_instruction(language);
-    if instruction.is_empty() {
-        prompt.push_str("\nAnswer in the language the interviewer is using.");
-    } else {
-        prompt.push('\n');
-        prompt.push_str(&instruction);
-    }
+    prompt.push('\n');
+    prompt.push_str(&live_language_instruction(language));
 }
 
 /// First turn of each session: the candidate profile. Sent at session start so
@@ -214,14 +203,22 @@ pub fn priming_turn(profile: &InterviewProfile) -> Vec<ContentBlock> {
     if !profile.job_description.trim().is_empty() {
         text.push_str(&format!(
             "\n{}:\n{}\n",
-            if consultant { "Engagement / client" } else { "Role / job description" },
+            if consultant {
+                "Engagement / client"
+            } else {
+                "Role / job description"
+            },
             profile.job_description.trim()
         ));
     }
     if !profile.extra_context.trim().is_empty() {
         text.push_str(&format!(
             "\n{}:\n{}\n",
-            if consultant { "Notes from the user" } else { "Candidate notes" },
+            if consultant {
+                "Notes from the user"
+            } else {
+                "Candidate notes"
+            },
             profile.extra_context.trim()
         ));
     }
@@ -250,6 +247,16 @@ pub fn direct_question_turn(question: &str, recent_context: &[String]) -> Vec<Co
         text.push_str(&recent_context.join("\n"));
     }
     vec![ContentBlock::text(text)]
+}
+
+/// The user pressed Answer even if the latest speech was a statement.
+pub fn manual_response_turn(latest_words: &str, recent_context: &[String]) -> Vec<ContentBlock> {
+    let question = format!(
+        "Help me respond to the other party's latest words. If they asked a question, answer it. \
+Otherwise, give me one useful takeaway or follow-up.\n\nOther party's latest words:\n{}",
+        latest_words.trim()
+    );
+    direct_question_turn(&question, recent_context)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -305,7 +312,19 @@ const QUESTION_OPENERS: &[&str] = &[
     "cómo",
     "como",
     "por qué",
-    "porque",
+    "platícame",
+    "platicame",
+    "nos cuentas",
+    "nos puedes",
+    "me puedes",
+    "me podrías",
+    "me podrias",
+    "nos podrías",
+    "nos podrias",
+    "cuánto",
+    "cuántos",
+    "cuánta",
+    "cuántas",
     "cuál",
     "cuáles",
     "cuándo",
@@ -326,12 +345,22 @@ const QUESTION_OPENERS: &[&str] = &[
     "diseña",
     "imagina",
     "supón",
-    "has ",
+    "has",
     "tienes",
     "sabes",
 ];
 
 const QUESTION_PHRASES: &[&str] = &[
+    "i'd like you to",
+    "i would like you to",
+    "i'm curious how",
+    "i wonder if you could",
+    "we wonder if you could",
+    "se podría saber",
+    "se podria saber",
+    "sería posible conocer",
+    "a ver si nos puedes",
+    "a ver si me puedes",
     "tell me about",
     "walk me through",
     "how would you",
@@ -353,16 +382,22 @@ const QUESTION_PHRASES: &[&str] = &[
 
 const FILLERS: &[&str] = &[
     "so", "okay", "ok", "alright", "and", "well", "now", "great", "right", "bueno", "entonces",
-    "vale", "y", "ahora",
+    "vale", "y", "ahora", "please",
 ];
 
 pub fn classify_question(text: &str) -> QuestionSignal {
     let lower = text.to_lowercase();
-    if lower.split_whitespace().count() < MIN_QUESTION_WORDS {
-        return QuestionSignal::None;
-    }
-    if lower.contains('?') || lower.contains('¿') {
+    if (lower.contains('?') || lower.contains('¿')) && lower.chars().any(char::is_alphanumeric) {
         return QuestionSignal::Explicit;
+    }
+    if lower.split_whitespace().count() < MIN_QUESTION_WORDS {
+        return match lower.trim_matches(|c: char| !c.is_alphanumeric()) {
+            "why" | "how much" | "what else" | "what next" | "who else" | "por qué"
+            | "para cuándo" | "cuánto cuesta" | "qué más" | "y después" => {
+                QuestionSignal::Likely
+            }
+            _ => QuestionSignal::None,
+        };
     }
     if QUESTION_PHRASES.iter().any(|phrase| lower.contains(phrase)) {
         return QuestionSignal::Likely;
@@ -372,6 +407,37 @@ pub fn classify_question(text: &str) -> QuestionSignal {
             .split(['.', '!', ';', '\n'])
             .map(strip_fillers)
             .any(|sentence| {
+                if [
+                    "como parte ",
+                    "como resultado ",
+                    "como siempre",
+                    "qué bueno ",
+                    "qué bien ",
+                    "qué gusto ",
+                    "what a ",
+                    "what an ",
+                    "when the ",
+                    "como te ",
+                    "como les ",
+                    "como ya ",
+                    "como decía ",
+                    "que quede ",
+                    "que tengas ",
+                    "tienes razón",
+                    "tienes razon",
+                    "what we ",
+                    "how we ",
+                    "when we ",
+                    "what i ",
+                    "how i ",
+                    "when i ",
+                    "what you said ",
+                ]
+                .iter()
+                .any(|prefix| sentence.starts_with(prefix))
+                {
+                    return false;
+                }
                 QUESTION_OPENERS.iter().any(|opener| {
                     sentence.starts_with(opener)
                         && sentence[opener.len()..]
@@ -422,6 +488,15 @@ impl InterviewTracker {
     }
 
     pub fn on_utterance(&mut self, speaker: &Speaker, text: &str) -> Option<QuestionTrigger> {
+        self.on_segment(speaker, text, false)
+    }
+
+    pub fn on_segment(
+        &mut self,
+        speaker: &Speaker,
+        text: &str,
+        continues: bool,
+    ) -> Option<QuestionTrigger> {
         let text = text.trim();
         if text.is_empty() {
             return None;
@@ -442,14 +517,21 @@ impl InterviewTracker {
                     let skip = self.pending_question.chars().count() - MAX_PENDING_QUESTION_CHARS;
                     self.pending_question = self.pending_question.chars().skip(skip).collect();
                 }
-                let signal = classify_question(&self.pending_question);
-                if signal == QuestionSignal::None {
+                if continues {
                     return None;
                 }
-                let question = std::mem::take(&mut self.pending_question);
-                Some(QuestionTrigger { question, signal })
+                self.finish_question()
             }
         }
+    }
+
+    pub fn finish_question(&mut self) -> Option<QuestionTrigger> {
+        let signal = classify_question(&self.pending_question);
+        if signal == QuestionSignal::None {
+            return None;
+        }
+        let question = std::mem::take(&mut self.pending_question);
+        Some(QuestionTrigger { question, signal })
     }
 
     /// Manual "answer now": whatever the interviewer said since the last trigger,
@@ -571,6 +653,92 @@ mod tests {
     use super::*;
 
     #[test]
+    fn manual_response_requests_help_with_a_statement() {
+        let context = vec!["Interviewer: We are discussing a migration.".into()];
+        let turn = manual_response_turn("We have not chosen a rollback plan.", &context);
+        let [ContentBlock::Text { text }] = turn.as_slice() else {
+            panic!("expected one text block");
+        };
+        assert!(text.starts_with(DIRECT_QUESTION_LABEL));
+        assert!(text.contains("give me one useful takeaway or follow-up"));
+        assert!(text.contains("We have not chosen a rollback plan."));
+        assert!(text.contains(&context[0]));
+    }
+
+    #[test]
+    fn forced_cuts_and_short_followups_in_both_languages() {
+        for (first, second, followup) in [
+            (
+                "¿Cómo validarías el cambio",
+                "si el banco no responde?",
+                "¿Por qué?",
+            ),
+            (
+                "How would you verify this",
+                "if the bank is offline?",
+                "Why?",
+            ),
+        ] {
+            let mut tracker = InterviewTracker::new();
+            assert!(tracker.on_segment(&Speaker::Them, first, true).is_none());
+            let result = tracker.on_segment(&Speaker::Them, second, false).unwrap();
+            assert_eq!(result.question, format!("{first} {second}"));
+            assert!(tracker.finish_question().is_none());
+            tracker.on_utterance(&Speaker::You, "OK");
+            assert!(tracker.on_utterance(&Speaker::Them, followup).is_some());
+            assert!(tracker.on_segment(&Speaker::Them, first, true).is_none());
+            tracker.on_utterance(&Speaker::You, "OK");
+            assert!(tracker.finish_question().is_none());
+        }
+    }
+
+    #[test]
+    fn both_tiers_follow_the_answer_language() {
+        for role in [CopilotRole::Interview, CopilotRole::Consultant] {
+            for (locale, name) in [("es-MX", "Spanish (Mexico)"), ("en-US", "English (US)")] {
+                for prompt in [
+                    fast_system_prompt(locale, role),
+                    deep_system_prompt(locale, role),
+                ] {
+                    assert!(prompt.contains(&format!("Always answer in {name}")));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn meeting_scenario_suite() {
+        for row in include_str!("../../../../docs/evaluacion/casos.tsv")
+            .lines()
+            .skip(1)
+        {
+            let mut fields = row.split('\t');
+            let _group = fields.next().unwrap();
+            let expected = fields.next().unwrap().parse::<usize>().unwrap();
+            let parts: Vec<_> = fields.next().unwrap().split('|').collect();
+            let mut tracker = InterviewTracker::new();
+            let mut hits = Vec::new();
+            for (index, text) in parts.iter().enumerate() {
+                let (speaker, text) = match text.strip_prefix("YO:") {
+                    Some(t) => (Speaker::You, t),
+                    None => (Speaker::Them, *text),
+                };
+                let continues = speaker == Speaker::Them
+                    && parts.get(index + 1).is_some_and(|p| !p.starts_with("YO:"));
+                if tracker.on_segment(&speaker, text, continues).is_some() {
+                    hits.push(index + 1);
+                }
+            }
+            let target = if expected == 0 {
+                vec![]
+            } else {
+                vec![expected]
+            };
+            assert_eq!(hits, target, "{row}");
+        }
+    }
+
+    #[test]
     fn explicit_question_marks() {
         assert_eq!(
             classify_question("Why did you choose Rust there?"),
@@ -616,7 +784,7 @@ mod tests {
             classify_question("Thanks, that makes sense"),
             QuestionSignal::None
         );
-        assert_eq!(classify_question("Why?"), QuestionSignal::None);
+        assert_eq!(classify_question("Why?"), QuestionSignal::Explicit);
         // "however" must not match the "how" opener
         assert_eq!(
             classify_question("However the team moved to Go last year"),
@@ -717,25 +885,38 @@ mod tests {
 
     #[test]
     fn direct_question_turn_is_labelled_and_prompts_never_dismiss_it() {
-        let blocks = direct_question_turn("What is the ORM of Ruby?", &["Interviewer: we use Rails".into()]);
+        let blocks = direct_question_turn(
+            "What is the ORM of Ruby?",
+            &["Interviewer: we use Rails".into()],
+        );
         match &blocks[0] {
             ContentBlock::Text { text } => {
                 assert!(text.contains("Interviewer: we use Rails"));
-                assert!(text.starts_with(&format!("{DIRECT_QUESTION_LABEL}\nWhat is the ORM of Ruby?")));
+                assert!(text.starts_with(&format!(
+                    "{DIRECT_QUESTION_LABEL}\nWhat is the ORM of Ruby?"
+                )));
             }
             other => panic!("unexpected {other:?}"),
         }
         for role in [CopilotRole::Interview, CopilotRole::Consultant] {
             assert!(fast_system_prompt("auto", role).contains(DIRECT_QUESTION_LABEL));
-            assert!(deep_system_prompt("auto", role).contains("Never reply NONE to a direct question"));
+            assert!(
+                deep_system_prompt("auto", role).contains("Never reply NONE to a direct question")
+            );
         }
         assert!(fast_system_prompt("auto", CopilotRole::Consultant).contains("live call"));
     }
 
     #[test]
     fn role_parses_from_setting() {
-        assert_eq!(CopilotRole::from_setting("consultant"), CopilotRole::Consultant);
-        assert_eq!(CopilotRole::from_setting("interview"), CopilotRole::Interview);
+        assert_eq!(
+            CopilotRole::from_setting("consultant"),
+            CopilotRole::Consultant
+        );
+        assert_eq!(
+            CopilotRole::from_setting("interview"),
+            CopilotRole::Interview
+        );
         assert_eq!(CopilotRole::from_setting(""), CopilotRole::Interview);
     }
 
@@ -768,8 +949,12 @@ mod tests {
             ..Default::default()
         };
         let blocks = priming_turn(&profile);
-        assert!(blocks.iter().any(|b| matches!(b, ContentBlock::Text { text } if text.contains("Phase 1 discovery"))));
-        assert!(blocks.iter().any(|b| matches!(b, ContentBlock::Text { text } if text.contains("Acme migration"))));
+        assert!(blocks.iter().any(
+            |b| matches!(b, ContentBlock::Text { text } if text.contains("Phase 1 discovery"))
+        ));
+        assert!(blocks
+            .iter()
+            .any(|b| matches!(b, ContentBlock::Text { text } if text.contains("Acme migration"))));
     }
 }
 
@@ -886,15 +1071,21 @@ mod live_tests {
             .await
             .unwrap();
 
-        let (first, total, text) =
-            timed_turn(&session, direct_question_turn("what is the orm of ruby", &[])).await;
+        let (first, total, text) = timed_turn(
+            &session,
+            direct_question_turn("what is the orm of ruby", &[]),
+        )
+        .await;
         println!("direct first={first}ms total={total}ms\n{text}\n");
         assert!(text.contains("Active Record") || text.contains("ActiveRecord"));
 
         // A short, statement-like direct question must not be dismissed.
         let (_, _, text) = timed_turn(
             &session,
-            direct_question_turn("rails version", &["Interviewer: we're still on Rails 5".into()]),
+            direct_question_turn(
+                "rails version",
+                &["Interviewer: we're still on Rails 5".into()],
+            ),
         )
         .await;
         println!("short direct -> {text}");

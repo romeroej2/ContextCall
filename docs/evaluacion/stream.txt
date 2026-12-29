@@ -1,0 +1,10 @@
+es
+[  3.2s] continues=true trigger=None ¿Cómo resolverías el
+[  5.8s] continues=false trigger=Some(Explicit) problema de la migración si mañana se cae la base de datos?
+[  8.8s] continues=false trigger=Some(Explicit) ¿Para cuándo?
+[ 12.9s] continues=false trigger=None El contrato ya fue firmado.
+en
+[  3.2s] continues=true trigger=None How would you handle the migration
+[  5.2s] continues=false trigger=Some(Explicit) if the production database went offline tomorrow?
+[  8.1s] continues=false trigger=Some(Explicit) How much?
+[ 11.9s] continues=false trigger=None The contract has been signed.

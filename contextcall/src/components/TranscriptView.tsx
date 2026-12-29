@@ -3,6 +3,7 @@ import type { Utterance } from "../types";
 import { colors, radius, spacing, typography } from "../theme";
 
 interface Props {
+  isRecording: boolean;
   utterances: Utterance[];
   volatileYouText?: string;
   volatileThemText?: string;
@@ -316,6 +317,7 @@ function VolatileIndicator({
 }
 
 export function TranscriptView({
+  isRecording,
   utterances,
   volatileYouText,
   volatileThemText,
@@ -387,7 +389,7 @@ export function TranscriptView({
             letterSpacing: "0.08em",
           }}
         >
-          LIVE
+          {isRecording ? "LIVE" : "IDLE"}
         </div>
         <h4
           style={{
@@ -399,7 +401,7 @@ export function TranscriptView({
             lineHeight: 1.2,
           }}
         >
-          Transcript stays here while everything else slides around it.
+          {isRecording ? "Listening for speech" : "No transcript yet"}
         </h4>
         <p
           style={{
@@ -410,8 +412,7 @@ export function TranscriptView({
             lineHeight: 1.6,
           }}
         >
-          Start capture and ContextCall will keep the conversation readable without crowding your
-          meeting app.
+          {isRecording ? "The first words will appear here." : "Select Record to start a live transcript."}
         </p>
       </div>
     );

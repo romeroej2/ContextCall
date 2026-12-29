@@ -1,0 +1,25 @@
+modelo,pista,voz,grupo,segundos,ms,errores,palabras,referencia,texto
+whisper-base,en,Samantha,breve,0.629,256.42,0,1,Why?,Why?
+whisper-base,en,Samantha,breve,0.879,285.85,0,2,How much?,How much?
+whisper-base,en,Samantha,breve,0.994,301.29,0,2,Who approves?,who approves.
+whisper-base,en,Samantha,breve,0.747,303.24,2,2,By when?,Bye-win.
+whisper-base,en,Samantha,negocio,2.115,256.66,0,7,We have not approved the scope change.,We have not approved the scope change.
+whisper-base,en,Samantha,negocio,3.273,262.83,3,9,The amount dropped from fifteen to thirteen million pesos.,amount dropped from 15 to 13 million pesos.
+whisper-base,en,Samantha,negocio,3.174,248.51,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+whisper-base,en,Samantha,negocio,2.668,376.4,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+whisper-base,en,Samantha,negocio,2.462,264.74,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+whisper-base,en,Samantha,technical,2.243,247.32,0,8,We need to roll back before the release.,We need to roll back before the release.
+whisper-base,en,Samantha,technical,2.473,245.48,0,7,The backend team is reviewing the pipeline.,The backend team is reviewing the pipeline.
+whisper-base,en,Samantha,technical,3.1,255.12,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?
+whisper-base,en,Daniel,breve,0.641,234.72,0,1,Why?,Why?
+whisper-base,en,Daniel,breve,0.888,226.78,0,2,How much?,How much?
+whisper-base,en,Daniel,breve,1.045,229.91,0,2,Who approves?,who approves.
+whisper-base,en,Daniel,breve,0.815,229.13,1,2,By when?,Bye when!
+whisper-base,en,Daniel,negocio,2.452,240.85,0,7,We have not approved the scope change.,we have not approved the scope change.
+whisper-base,en,Daniel,negocio,3.585,268.14,2,9,The amount dropped from fifteen to thirteen million pesos.,The amount dropped from 15 to 13 million pesos.
+whisper-base,en,Daniel,negocio,3.242,275.43,0,8,Lucy confirmed that delivery is scheduled for Thursday.,Lucy confirmed that delivery is scheduled for Thursday.
+whisper-base,en,Daniel,negocio,2.718,307.39,0,8,Could you explain how you handled the migration?,Could you explain how you handled the migration?
+whisper-base,en,Daniel,negocio,2.589,288.43,0,8,The vendor has not signed the contract yet.,The vendor has not signed the contract yet.
+whisper-base,en,Daniel,technical,2.371,304.39,0,8,We need to roll back before the release.,we need to roll back before the release.
+whisper-base,en,Daniel,technical,2.587,316.04,0,7,The backend team is reviewing the pipeline.,The backend team is reviewing the pipeline.
+whisper-base,en,Daniel,technical,3.147,281.51,0,11,Can we move the sprint to Friday without affecting the budget?,Can we move the sprint to Friday without affecting the budget?

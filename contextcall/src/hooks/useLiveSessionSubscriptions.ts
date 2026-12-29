@@ -63,6 +63,10 @@ export function useLiveSessionSubscriptions() {
         liveSessionStore.addSuggestion(event.payload);
       }),
 
+      listen<string>("suggestion-retired", ({ payload }) => {
+        liveSessionStore.dismissSuggestion(payload);
+      }),
+
       listen("suggestion-generating", () => {
         liveSessionStore.setSuggestionGenerating(true);
       }),

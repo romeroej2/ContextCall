@@ -3,10 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { colors, spacing } from "../../theme";
 import type { AppSettings } from "../../types";
 import type { SettingsStyles } from "./settingsStyles";
+import { meetingFocusOptions, transcriptionLocaleOptions } from "./settingsOptions";
 import { FieldHint, LabeledSelect } from "./fields";
 
 export type CopilotDraft = Partial<Pick<AppSettings,
-  | "interviewModeEnabled" | "interviewRole" | "interviewAutoAnswer"
+  | "meetingGuide" | "projectListenLocale" | "responseLocale" | "interviewModeEnabled" | "interviewRole" | "interviewAutoAnswer"
   | "interviewBackend" | "interviewFastModel" | "interviewDeepEnabled"
   | "interviewDeepModel" | "interviewDeepThinking" | "interviewDeepWebSearch"
   | "interviewResumePath" | "interviewContextFolder"
@@ -50,6 +51,7 @@ export function CopilotProfileSection({
   const [checking, setChecking] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const profile = { ...settings, ...draft };
+  const guide = profile.meetingGuide ?? { focus: "", objective: "", glossary: "", useDocuments: false };
   const dirty = Object.keys(draft).length > 0;
   const consultant = profile.interviewRole === "consultant";
   const mode = profile.interviewModeEnabled ? (consultant ? "consultant" : "interview") : "ideas";
@@ -128,6 +130,47 @@ export function CopilotProfileSection({
               : consultant ? "Get answers framed for client calls, workshops, and technical discussions."
               : "Practice or answer as the candidate, using your résumé and the target role."
           }
+        />
+
+        {consultant && mode !== "ideas" && <>
+          <LabeledSelect styles={styles} label="Meeting focus" value={guide.focus} options={meetingFocusOptions}
+            onChange={(focus) => update({ meetingGuide: { ...guide, focus } })} />
+          <div style={styles.fieldWrap}>
+            <label style={styles.labelStyle} htmlFor="meeting-goal">What should this meeting achieve?</label>
+            <input id="meeting-goal" style={styles.inputStyle} value={guide.objective} maxLength={320}
+              placeholder="Agree on an owner and a delivery date"
+              onChange={(e) => update({ meetingGuide: { ...guide, objective: e.target.value } })} />
+          </div>
+          <div style={styles.fieldWrap}>
+            <label style={{ fontSize: 13, color: colors.text }}>
+              <input type="checkbox" checked={guide.useDocuments}
+                onChange={(e) => update({ meetingGuide: { ...guide, useDocuments: e.target.checked } })} />
+              Use project documents for automatic insights
+            </label>
+            <FieldHint>Send up to two relevant text excerpts per check to the selected AI provider. Only verified quotes appear as sources. PDFs are excluded from automatic checks.</FieldHint>
+          </div>
+        </>}
+        {mode !== "ideas" && <div style={styles.fieldWrap}>
+          <label style={styles.labelStyle} htmlFor="meeting-glossary">Project glossary</label>
+          <textarea id="meeting-glossary" style={textareaStyle} value={guide.glossary} maxLength={4000}
+            placeholder={"Context Call = ContextCall\nMain Character = MainCharacter"}
+            onChange={(e) => update({ meetingGuide: { ...guide, glossary: e.target.value } })} />
+          <FieldHint>One term or spelling pair per line, up to 80. Matches guide the copilot and search. The original transcript stays intact.</FieldHint>
+        </div>}
+        <LabeledSelect
+          styles={styles}
+          label="Meeting listening language"
+          value={profile.projectListenLocale}
+          options={[{ value: "", label: "Use engine setting" }, ...transcriptionLocaleOptions]}
+          onChange={(projectListenLocale) => update({ projectListenLocale })}
+        />
+        <LabeledSelect
+          styles={styles}
+          label="Copilot response language"
+          value={profile.responseLocale}
+          options={[{ value: "", label: "Use listening language" }, ...transcriptionLocaleOptions]}
+          onChange={(responseLocale) => update({ responseLocale })}
+          hint="Auto Detect follows the speaker. A fixed language applies to live answers and suggestions."
         />
 
         {mode !== "ideas" && (
