@@ -1,0 +1,13 @@
+idioma,modelo,referencia,delta_WER_pp,p2.5,p97.5
+en,ultra,v3,0.947,0.23,1.72
+es,ultra,v3,-1.011,-1.9,-0.23
+en,cohere-transcribe-2.0-nano,v3,0.71,-0.53,1.95
+en,cohere-transcribe-2.0-nano,ultra,-0.237,-1.4,0.82
+es,cohere-transcribe-2.0-nano,v3,-1.011,-2.05,-0.11
+es,cohere-transcribe-2.0-nano,ultra,0.0,-0.72,0.66
+en,cohere-transcribe-2.0,v3,-0.592,-1.91,0.49
+en,cohere-transcribe-2.0,ultra,-1.538,-2.89,-0.33
+en,cohere-transcribe-2.0,cohere-transcribe-2.0-nano,-1.302,-2.52,-0.34
+es,cohere-transcribe-2.0,v3,-1.798,-2.81,-0.93
+es,cohere-transcribe-2.0,ultra,-0.787,-1.54,-0.22
+es,cohere-transcribe-2.0,cohere-transcribe-2.0-nano,-0.787,-1.64,-0.12
