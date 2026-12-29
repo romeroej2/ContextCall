@@ -75,8 +75,6 @@ pub fn run() {
             engine::save_recording_file,
             engine::save_recording_merged,
             engine::discard_recording_files,
-            engine::start_calibration_preview,
-            engine::stop_calibration_preview,
             engine::calibrate_mic_threshold,
             engine::check_wsl2,
             engine::check_python,
@@ -88,6 +86,9 @@ pub fn run() {
                         return;
                     }
                     api.prevent_close();
+                    #[cfg(target_os = "macos")]
+                    engine::confirm_window_close(window.app_handle().clone());
+                    #[cfg(not(target_os = "macos"))]
                     engine::request_app_shutdown(window.app_handle().clone());
                 }
             }

@@ -187,6 +187,7 @@ pub struct RecordingFilesPayload {
 
 #[derive(Clone, Serialize)]
 pub struct CalibrationAudioLevelPayload {
+    pub remaining: u32,
     pub level: f32,
 }
 
@@ -413,8 +414,9 @@ pub struct AppState {
     pub warmed_cohere_transcribe_sys: Mutex<Option<cohere_transcribe::CohereTranscribeWorker>>,
     /// True while Cohere Transcribe workers are being pre-warmed in the background.
     pub cohere_transcribe_warming: Arc<std::sync::atomic::AtomicBool>,
-    pub preview_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
-    pub preview_stop: Arc<std::sync::atomic::AtomicBool>,
+    calibration: tokio::sync::Mutex<()>,
+    #[cfg(target_os = "macos")]
+    close_prompt: AtomicBool,
     pub shutdown_in_progress: Arc<AtomicBool>,
     pub exit_allowed: Arc<AtomicBool>,
     /// Holds the active audio recorder when the user opted in before the session.
@@ -483,8 +485,9 @@ impl AppState {
             warmed_cohere_transcribe_mic: Mutex::new(None),
             warmed_cohere_transcribe_sys: Mutex::new(None),
             cohere_transcribe_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            preview_task: Mutex::new(None),
-            preview_stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            calibration: tokio::sync::Mutex::new(()),
+            #[cfg(target_os = "macos")]
+            close_prompt: AtomicBool::new(false),
             shutdown_in_progress: Arc::new(AtomicBool::new(false)),
             exit_allowed: Arc::new(AtomicBool::new(false)),
             audio_recorder: Mutex::new(None),
@@ -1342,13 +1345,6 @@ fn clear_warmed_workers(state: &Arc<AppState>) {
     *state.warmed_cohere_transcribe_sys.lock().unwrap() = None;
 }
 
-fn stop_preview_task(state: &Arc<AppState>) {
-    state.preview_stop.store(true, Ordering::Relaxed);
-    if let Some(handle) = state.preview_task.lock().unwrap().take() {
-        handle.abort();
-    }
-}
-
 async fn finalize_active_recorder(state: &Arc<AppState>) {
     let recorder = state.audio_recorder.lock().unwrap().take();
     if let Some(recorder) = recorder {
@@ -1461,7 +1457,6 @@ async fn stop_transcription_inner(
 
 async fn shutdown_application(app: AppHandle, state: Arc<AppState>) {
     let shutdown_result = tokio::time::timeout(APP_SHUTDOWN_TIMEOUT, async {
-        stop_preview_task(&state);
         clear_warmed_workers(&state);
         stop_transcription_inner(&app, &state, StopBehavior::app_exit()).await?;
         finalize_active_recorder(&state).await;
@@ -1497,6 +1492,34 @@ async fn shutdown_application(app: AppHandle, state: Arc<AppState>) {
 
     state.allow_exit();
     app.exit(0);
+}
+
+#[cfg(target_os = "macos")]
+pub fn confirm_window_close(app: AppHandle) {
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    if state.shutdown_in_progress.load(Ordering::Acquire)
+        || state.close_prompt.swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
+    let message = if *state.is_running.lock().unwrap() {
+        "Quit ContextCall? This will stop the active session."
+    } else {
+        "Closing this window will quit ContextCall. Continue?"
+    };
+    let handle = app.clone();
+    app.dialog()
+        .message(message)
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+            "Quit ContextCall".into(),
+            "Keep Open".into(),
+        ))
+        .show(move |quit| {
+            if quit {
+                request_app_shutdown(handle);
+            }
+            state.close_prompt.store(false, Ordering::Release);
+        });
 }
 
 pub fn request_app_shutdown(app: AppHandle) {
@@ -3751,6 +3774,10 @@ pub fn start_transcription(
         });
     }
 
+    let _mic_guard = state
+        .calibration
+        .try_lock()
+        .map_err(|_| "Wait for the microphone check to finish.".to_string())?;
     let mut running = state.is_running.lock().unwrap();
     if *running {
         let session_id = state
@@ -5995,140 +6022,111 @@ pub async fn discard_recording_files(
 // ── Mic calibration commands ─────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn start_calibration_preview(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Arc<AppState>>,
-) -> Result<(), String> {
-    if *state.is_running.lock().unwrap() {
-        return Err("Recording session is active — use audio-level events instead".into());
-    }
-    // Stop any existing preview first
-    state.preview_stop.store(true, Ordering::Relaxed);
-    if let Some(handle) = state.preview_task.lock().unwrap().take() {
-        handle.abort();
-    }
-
-    let device_name = state.settings.lock().unwrap().input_device_name.clone();
-    state.preview_stop.store(false, Ordering::Relaxed);
-    let stop_flag = Arc::clone(&state.preview_stop);
-
-    let handle = tauri::async_runtime::spawn(async move {
-        use futures::StreamExt;
-        let mic = CpalMicCapture::new().with_stop_signal(Arc::clone(&stop_flag));
-        let mut stream = mic.buffer_stream_for_device(device_name.as_deref());
-        let mut interval = tokio::time::interval(std::time::Duration::from_millis(100));
-        let mut level_accum: Vec<f32> = Vec::new();
-
-        loop {
-            tokio::select! {
-                chunk = stream.next() => {
-                    match chunk {
-                        Some(samples) => level_accum.extend_from_slice(&samples),
-                        None => break,
-                    }
-                }
-                _ = interval.tick() => {
-                    if stop_flag.load(Ordering::Relaxed) { break; }
-                    if !level_accum.is_empty() {
-                        let level = compute_rms(&level_accum);
-                        level_accum.clear();
-                        app.emit("calibration-audio-level", &CalibrationAudioLevelPayload { level }).ok();
-                    }
-                }
-            }
-        }
-    });
-
-    *state.preview_task.lock().unwrap() = Some(handle);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn stop_calibration_preview(
-    state: tauri::State<'_, Arc<AppState>>,
-) -> Result<(), String> {
-    state.preview_stop.store(true, Ordering::Relaxed);
-    if let Some(handle) = state.preview_task.lock().unwrap().take() {
-        handle.abort();
-    }
-    Ok(())
-}
-
-#[tauri::command]
 pub async fn calibrate_mic_threshold(
+    app: AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Result<f32, String> {
+    let _guard = state
+        .calibration
+        .try_lock()
+        .map_err(|_| "Microphone check already running")?;
     if *state.is_running.lock().unwrap() {
         return Err("Cannot calibrate during an active recording".into());
     }
-
-    // Stop any running preview so the device is free
-    state.preview_stop.store(true, Ordering::Relaxed);
-    if let Some(handle) = state.preview_task.lock().unwrap().take() {
-        handle.abort();
+    let device = state.settings.lock().unwrap().input_device_name.clone();
+    let mic = CpalMicCapture::new();
+    let stream = mic.buffer_stream_for_device(device.as_deref());
+    let rms = measure_mic(stream, |payload| {
+        app.emit("calibration-audio-level", &payload).ok();
+    })
+    .await?;
+    if state.settings.lock().unwrap().input_device_name != device {
+        return Err("Microphone changed. Please retry.".into());
     }
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    Ok(rms)
+}
 
-    let device_name = state.settings.lock().unwrap().input_device_name.clone();
-
-    // Capture 3 seconds in a dedicated task (CpalMicCapture must stay on one task)
-    let block_rmses = tauri::async_runtime::spawn(async move {
-        use futures::StreamExt;
-        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let stop2 = Arc::clone(&stop);
-        let mic = CpalMicCapture::new().with_stop_signal(Arc::clone(&stop));
-        let mut stream = mic.buffer_stream_for_device(device_name.as_deref());
-        let mut accum: Vec<f32> = Vec::new();
-        let mut rmses: Vec<f32> = Vec::new();
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
-
-        loop {
-            if tokio::time::Instant::now() >= deadline {
-                stop2.store(true, Ordering::Relaxed);
-                break;
-            }
-            match tokio::time::timeout(std::time::Duration::from_millis(500), stream.next()).await {
-                Ok(Some(chunk)) => {
-                    accum.extend_from_slice(&chunk);
-                    while accum.len() >= 256 {
-                        let block: Vec<f32> = accum.drain(..256).collect();
-                        rmses.push(compute_rms(&block));
-                    }
+// The meter and the threshold use exactly the same three seconds of 16 kHz audio.
+async fn measure_mic(
+    mut stream: contextcall_core::audio::AudioStream,
+    mut report: impl FnMut(CalibrationAudioLevelPayload),
+) -> Result<f32, String> {
+    use futures::StreamExt;
+    const TOTAL: usize = 3 * 16_000;
+    const BLOCK: usize = 256;
+    let mut levels = Vec::new();
+    let mut samples = Vec::with_capacity(BLOCK);
+    let mut received = 0usize;
+    let mut next_report = 0;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(9);
+    while received < TOTAL {
+        let wait = if received == 0 { 5 } else { 2 };
+        let limit = deadline.min(tokio::time::Instant::now() + Duration::from_secs(wait));
+        let chunk = tokio::time::timeout_at(limit, stream.next())
+            .await
+            .ok()
+            .flatten()
+            .ok_or(
+                "No microphone data. Check the input device and microphone permission, then retry.",
+            )?;
+        if chunk.is_empty() {
+            return Err("Microphone returned an empty buffer. Check the selected input.".into());
+        }
+        for sample in chunk.iter().take(TOTAL - received) {
+            samples.push(*sample);
+            received += 1;
+            if samples.len() == BLOCK || received == TOTAL {
+                let level = compute_rms(&samples);
+                levels.push(level);
+                samples.clear();
+                if received >= next_report {
+                    report(CalibrationAudioLevelPayload {
+                        level,
+                        remaining: (TOTAL - received).div_ceil(16_000) as u32,
+                    });
+                    next_report = received + 1280;
                 }
-                Ok(None) | Err(_) => break,
             }
         }
-        rmses
-    })
-    .await
-    .map_err(|e| format!("Capture task failed: {e}"))?;
-
-    if block_rmses.is_empty() {
-        return Err("No audio captured — check your microphone".into());
     }
-
-    let calibrated_rms = top_percentile_mean(&block_rmses, 0.30);
-
-    if calibrated_rms < 0.001 {
-        return Err("Level too low — check your microphone".into());
+    let rms = top_percentile_mean(&levels, 0.30);
+    if rms < 0.001 {
+        return Err(format!("Input received but too quiet (RMS {:.5}). Check mute, gain and Mic Input, then speak during the countdown.", rms));
     }
-
-    {
-        let mut settings = state.settings.lock().unwrap();
-        settings.mic_calibration_rms = Some(calibrated_rms);
-        state
-            .mic_gate_threshold
-            .store(mic_gate_threshold(&settings).to_bits(), Ordering::Relaxed);
-        settings.save();
-    }
-
-    Ok(calibrated_rms)
+    Ok(rms)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use contextcall_core::settings::{AppSettings, MicCaptureMode};
+
+    #[tokio::test]
+    async fn calibration_measures_only_the_displayed_window() {
+        let chunks = vec![vec![0.02; 160]; 300]
+            .into_iter()
+            .chain([vec![0.8; 16000]]);
+        let mut times = Vec::new();
+        let rms = measure_mic(Box::pin(futures::stream::iter(chunks)), |p| {
+            times.push(p.remaining)
+        })
+        .await
+        .unwrap();
+        assert!((rms - 0.02).abs() < 0.0001);
+        times.dedup();
+        assert_eq!(times, [3, 2, 1]);
+    }
+
+    #[tokio::test]
+    async fn calibration_distinguishes_silence_from_disconnection() {
+        for (count, message) in [(48000, "too quiet"), (512, "No microphone data")] {
+            let stream = futures::stream::iter([vec![0.0; count]]);
+            assert!(measure_mic(Box::pin(stream), |_| {})
+                .await
+                .unwrap_err()
+                .contains(message));
+        }
+    }
 
     #[test]
     fn app_state_initializes_without_panic() {

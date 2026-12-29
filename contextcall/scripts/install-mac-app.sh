@@ -82,6 +82,13 @@ sign_bundle() {
   codesign --force --sign "$identity" --options runtime --timestamp=none \
     --entitlements "$ENTITLEMENTS" "$app"
   codesign --verify --deep --strict "$app"
+  if ! codesign -d --entitlements - --xml "$app" 2>/dev/null | python3 -c '
+import plistlib, sys
+sys.exit(plistlib.loads(sys.stdin.buffer.read()).get("com.apple.security.device.audio-input") is not True)
+'; then
+    echo "Signed ContextCall is missing the required Audio Input entitlement." >&2
+    exit 1
+  fi
 }
 
 if [[ "$DO_BUILD" -eq 1 ]]; then
@@ -104,6 +111,10 @@ fi
 
 IDENTITY="$(resolve_identity)"
 echo "Signing identity: $IDENTITY"
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$ENTITLEMENTS")" != true ]]; then
+  echo "Missing Audio Input entitlement. Keeping the installed app." >&2
+  exit 1
+fi
 
 osascript -e 'tell application "ContextCall" to quit' >/dev/null 2>&1 || true
 # Give the process a moment to exit before replacing the bundle.

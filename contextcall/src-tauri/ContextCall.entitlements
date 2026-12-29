@@ -8,8 +8,8 @@
     <!-- Required for App Sandbox + ScreenCaptureKit to co-exist -->
     <key>com.apple.security.app-sandbox</key>
     <false/>
-    <!-- Microphone access for "you" speaker transcription -->
-    <key>com.apple.security.device.microphone</key>
+    <!-- Hardened Runtime requires Audio Input before macOS can prompt for the mic. -->
+    <key>com.apple.security.device.audio-input</key>
     <true/>
     <!-- Network access for LLM/embedding API calls -->
     <key>com.apple.security.network.client</key>

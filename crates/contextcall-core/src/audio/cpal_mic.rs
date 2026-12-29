@@ -2,7 +2,7 @@ use crate::audio::{AudioStream, MicCaptureService};
 use async_trait::async_trait;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream};
-use futures::stream;
+use futures::StreamExt;
 use rubato::{
     Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
@@ -18,21 +18,13 @@ const CHUNK_SIZE: usize = 480;
 pub struct CpalMicCapture {
     finished: Arc<AtomicBool>,
     audio_level: Arc<Mutex<f32>>,
-    // Stream is !Send; we hold it behind a Mutex and declare Send manually.
-    _stream: Mutex<Option<Stream>>,
 }
-
-// Safety: CpalMicCapture is only ever accessed from a single tokio task context.
-// The Stream is created and held on the same thread via the Mutex guard.
-unsafe impl Send for CpalMicCapture {}
-unsafe impl Sync for CpalMicCapture {}
 
 impl CpalMicCapture {
     pub fn new() -> Self {
         Self {
             finished: Arc::new(AtomicBool::new(false)),
             audio_level: Arc::new(Mutex::new(0.0)),
-            _stream: Mutex::new(None),
         }
     }
 
@@ -71,6 +63,43 @@ impl MicCaptureService for CpalMicCapture {
     }
 
     fn buffer_stream_for_device(&self, device_name: Option<&str>) -> AudioStream {
+        let (tx, rx) = mpsc::channel::<Vec<f32>>(200);
+        let (lifetime, released) = std::sync::mpsc::channel::<()>();
+        let name = device_name.map(str::to_owned);
+        let capture = Self {
+            finished: self.finished.clone(),
+            audio_level: self.audio_level.clone(),
+        };
+        // CPAL streams are !Send. Create and release on the same OS thread,
+        // including when the receiver is dropped on cancellation or timeout.
+        std::thread::spawn(move || {
+            if let Some(_stream) = capture.open_stream(name.as_deref(), tx) {
+                let _ = released.recv();
+            }
+        });
+        Box::pin(
+            tokio_stream::wrappers::ReceiverStream::new(rx).map(move |samples| {
+                let _keep_alive = &lifetime;
+                samples
+            }),
+        )
+    }
+
+    async fn is_authorized(&self) -> bool {
+        true
+    }
+
+    fn finish_stream(&self) {
+        self.finished.store(true, Ordering::Relaxed);
+    }
+
+    async fn stop(&self) {
+        self.finish_stream();
+    }
+}
+
+impl CpalMicCapture {
+    fn open_stream(&self, device_name: Option<&str>, tx: mpsc::Sender<Vec<f32>>) -> Option<Stream> {
         let host = cpal::default_host();
 
         let device = if let Some(name) = device_name {
@@ -84,15 +113,14 @@ impl MicCaptureService for CpalMicCapture {
 
         let Some(device) = device else {
             log::error!("No input device available");
-            return Box::pin(stream::empty());
+            return None;
         };
 
-        let (tx, rx) = mpsc::channel::<Vec<f32>>(200);
         let finished = self.finished.clone();
         let level_arc = self.audio_level.clone();
 
         let Ok(config) = device.default_input_config() else {
-            return Box::pin(stream::empty());
+            return None;
         };
 
         let sample_rate = config.sample_rate().0;
@@ -124,7 +152,7 @@ impl MicCaptureService for CpalMicCapture {
         // Wrap the sender in an Option so we can drop it (closing the channel)
         // the moment finished fires. Dropping the last sender causes the
         // ReceiverStream to return None, letting the transcriber drain naturally.
-        let mut tx_opt: Option<mpsc::Sender<Vec<f32>>> = Some(tx.clone());
+        let mut tx_opt: Option<mpsc::Sender<Vec<f32>>> = Some(tx);
 
         let mut process = move |mono: Vec<f32>| {
             let rms = (mono.iter().map(|s| s * s).sum::<f32>() / mono.len() as f32).sqrt();
@@ -206,38 +234,18 @@ impl MicCaptureService for CpalMicCapture {
             }
             fmt => {
                 log::error!("Unsupported sample format: {:?}", fmt);
-                return Box::pin(stream::empty());
+                return None;
             }
         };
 
-        match stream_result {
-            Ok(s) => {
-                if let Err(e) = s.play() {
-                    log::error!("Failed to start mic stream: {e}");
-                    return Box::pin(stream::empty());
-                }
-                // Keep stream alive by leaking — stop() sets finished flag to drain channel.
-                std::mem::forget(s);
-            }
-            Err(e) => {
-                log::error!("Failed to build mic stream: {e}");
-                return Box::pin(stream::empty());
-            }
-        }
-
-        Box::pin(tokio_stream::wrappers::ReceiverStream::new(rx))
-    }
-
-    async fn is_authorized(&self) -> bool {
-        true
-    }
-
-    fn finish_stream(&self) {
-        self.finished.store(true, Ordering::Relaxed);
-    }
-
-    async fn stop(&self) {
-        self.finish_stream();
+        let stream = stream_result
+            .map_err(|e| log::error!("Failed to build mic stream: {e}"))
+            .ok()?;
+        stream
+            .play()
+            .map_err(|e| log::error!("Failed to start mic stream: {e}"))
+            .ok()?;
+        Some(stream)
     }
 }
 

@@ -20,7 +20,7 @@ interface AudioSectionProps {
   calibrationCountdown: number;
   calibrationLevel: number;
   calibrationError: string | null;
-  startCalibration: () => Promise<void>;
+  startCalibration: (testOnly?: boolean) => Promise<void>;
 }
 
 export function AudioSection({
@@ -49,6 +49,7 @@ export function AudioSection({
         <div style={styles.fieldWrap}>
           <label style={styles.labelStyle}>Mic Input</label>
           <select
+            disabled={isCalibrating}
             value={settings.inputDeviceName || "default"}
             onChange={(e) =>
               applyImmediateSettings({
@@ -150,9 +151,11 @@ export function AudioSection({
         <label style={styles.labelStyle}>Mic Voice Threshold</label>
         {isCalibrating ? (
           <div style={{ display: "flex", flexDirection: "column", gap: spacing[1] }}>
-            <WaveformVisualizer level={calibrationLevel} isActive={true} />
+            <WaveformVisualizer level={calibrationLevel} gain={16} isActive={true} />
             <span style={{ fontSize: typography.sm, color: colors.textMuted }}>
-              {calibrationCountdown > 0 ? `Speak normally... ${calibrationCountdown}` : "Processing..."}
+              {calibrationCountdown > 0
+                ? `Speak normally… ${calibrationCountdown} · RMS ${calibrationLevel.toFixed(5)}`
+                : "Opening microphone…"}
             </span>
           </div>
         ) : (
@@ -209,9 +212,15 @@ export function AudioSection({
                 {calibrationError}
               </span>
             )}
-            <button
+            {calibrationLevel > 0 && (
+              <span role="status">Signal detected · RMS {calibrationLevel.toFixed(5)}</span>
+            )}
+            <button type="button" style={styles.buttonSecondary} onClick={() => startCalibration(true)}>
+              Test microphone
+            </button>
+            <button type="button"
               style={{ ...styles.button, marginTop: spacing[1] }}
-              onClick={startCalibration}
+              onClick={() => startCalibration(false)}
               disabled={isCalibrating}
             >
               {settings.micCalibrationRms == null ? "Calibrate" : "Recalibrate"}

@@ -502,37 +502,32 @@ export function SettingsView({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [applyImmediateSettings, isRecordingPushToTalkHotkey, settings]);
 
-  const startCalibration = async () => {
-    if (!settings) return;
+  const startCalibration = async (testOnly = false) => {
+    if (!settings || isCalibrating) return;
     setIsCalibrating(true);
     setCalibrationError(null);
+    setCalibrationCountdown(0);
     setCalibrationLevel(0);
-
-    const unlisten = await listen<{ level: number }>("calibration-audio-level", (e) => {
-      setCalibrationLevel(e.payload.level);
-    });
-
+    let unlisten: (() => void) | undefined;
     try {
-      await invoke("start_calibration_preview");
-
-      for (let i = 3; i >= 1; i--) {
-        setCalibrationCountdown(i);
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-      setCalibrationCountdown(0);
-
+      unlisten = await listen<{ level: number; remaining: number }>("calibration-audio-level", ({ payload }) => {
+        setCalibrationLevel(payload.level);
+        setCalibrationCountdown(payload.remaining);
+      });
       const rms = await invoke<number>("calibrate_mic_threshold");
-      await invoke("stop_calibration_preview").catch(() => {});
-      setSettings((current) => (current ? { ...current, micCalibrationRms: rms } : current));
-      const persistedSettings = persistedSettingsRef.current ?? settings;
-      await persistSettings({ ...persistedSettings, micCalibrationRms: rms });
+      if (!testOnly) {
+        const persisted = persistedSettingsRef.current ?? settings;
+        if (persisted.inputDeviceName !== settings.inputDeviceName) throw new Error("Microphone changed. Please retry.");
+        if (!await persistSettings({ ...persisted, micCalibrationRms: rms })) return;
+        setSettings((current) => current ? { ...current, micCalibrationRms: rms } : current);
+      }
+      setCalibrationLevel(rms);
     } catch (err) {
-      setCalibrationError(String(err));
-      await invoke("stop_calibration_preview").catch(() => {});
-    } finally {
-      unlisten();
-      setIsCalibrating(false);
       setCalibrationLevel(0);
+      setCalibrationError(String(err));
+    } finally {
+      unlisten?.();
+      setIsCalibrating(false);
     }
   };
 
